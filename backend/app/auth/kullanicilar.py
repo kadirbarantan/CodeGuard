@@ -22,6 +22,7 @@ def _sozluk(k: Kullanici) -> dict:
         "google_id": k.google_id,
         "google_eposta": k.google_eposta,
         "profil": k.profil,
+        "sifre_degisme": k.sifre_degisme,
     }
 
 

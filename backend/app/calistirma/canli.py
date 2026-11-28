@@ -11,7 +11,7 @@ import asyncio
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-from app.auth.token import token_coz
+from app.auth.oturum import oturumdaki_kullanici
 from app.calistirma import kayit
 from app.db import oturum_ac
 from app.modeller import Calistirma
@@ -32,16 +32,18 @@ async def canli_akis(ws: WebSocket, run_id: str):
     await ws.accept()
     try:
         ilk = await asyncio.wait_for(ws.receive_json(), timeout=10)
-        kullanici_id = token_coz(str(ilk.get("token", "")))
+        token = str(ilk.get("token", ""))
         son = int(ilk.get("sonSira", -1))
     except (asyncio.TimeoutError, ValueError, TypeError, AttributeError):
         await ws.close(code=4400)
         return
     except WebSocketDisconnect:
         return
-    if not kullanici_id:
+    kullanici = await asyncio.to_thread(oturumdaki_kullanici, token)
+    if not kullanici:
         await ws.close(code=4401)
         return
+    kullanici_id = kullanici["id"]
     if not await asyncio.to_thread(_sahibi_mi, run_id, kullanici_id):
         await ws.close(code=4404)
         return

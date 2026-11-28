@@ -16,6 +16,7 @@ from app.auth.github import router as github_router
 from app.auth.github_app import router as github_app_router
 from app.auth.google import router as google_router
 from app.auth.oturum import router as oturum_router
+from app.auth.sifre_sifirlama import router as sifre_sifirlama_router
 from app.calistirma import kayit
 from app.calistirma.canli import router as canli_router
 from app.calistirma.router import router as calistirma_router
@@ -49,6 +50,7 @@ app.include_router(github_app_router)
 app.include_router(github_repo_router)
 app.include_router(google_router)
 app.include_router(oturum_router)
+app.include_router(sifre_sifirlama_router)
 app.include_router(calistirma_router)
 app.include_router(canli_router)
 

@@ -1,6 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { X, MailCheck } from 'lucide-react'
-import { login, register, forgotPassword, githubIleGiris, googleIleGiris } from '../services/api'
+import { X, MailCheck, TriangleAlert } from 'lucide-react'
+import {
+  login,
+  register,
+  forgotPassword,
+  sifreBaglantisiKontrol,
+  sifreYenile,
+  githubIleGiris,
+  googleIleGiris,
+} from '../services/api'
 import ProfileForm from './ProfileForm'
 import GitHubButonu, { Ayirici } from './GitHubButonu'
 import GoogleButonu from './GoogleButonu'
@@ -13,7 +21,8 @@ const BASLIK = {
   giris: 'Giriş Yap',
   kayit: 'Kayıt Ol',
   sifre: 'Şifremi Unuttum',
-  sifreGonderildi: 'E-posta gönderildi',
+  sifreGonderildi: 'E-postanı kontrol et',
+  yeniSifre: 'Yeni şifre belirle',
   profil: 'Profilini tamamla',
 }
 
@@ -47,12 +56,25 @@ function Alan({ id, label, type = 'text', value, onChange, hata, autoComplete })
 }
 
 // Giriş / kayıt / şifre sıfırlama modalı.
-// view: 'giris' | 'kayit' | 'sifre' | 'sifreGonderildi' | 'profil'
+// view: 'giris' | 'kayit' | 'sifre' | 'sifreGonderildi' | 'yeniSifre' | 'profil'
 // 'profil': ilk girişte profil tamamlama ya da "Profilim" (kullanici prop'u ile)
-export default function AuthModal({ view, pendingStart, kullanici, onViewChange, onClose, onSuccess, onProfilKaydet }) {
+// 'yeniSifre': e-postadaki bağlantıyla açılır (sifirlamaAnahtari, App.jsx adresten okur)
+export default function AuthModal({
+  view,
+  pendingStart,
+  kullanici,
+  sifirlamaAnahtari,
+  onViewChange,
+  onClose,
+  onSuccess,
+  onProfilKaydet,
+}) {
   const [ad, setAd] = useState('')
   const [eposta, setEposta] = useState('')
   const [sifre, setSifre] = useState('')
+  const [sifreTekrar, setSifreTekrar] = useState('')
+  // Yeni şifre ekranı: bağlantının ait olduğu hesap (maskeli) ya da bağlantı hatası
+  const [baglanti, setBaglanti] = useState({ durum: 'kontrol', eposta: '', hata: '' })
   const [hatalar, setHatalar] = useState({})
   const [bekliyor, setBekliyor] = useState(false)
   const [githubBekliyor, setGithubBekliyor] = useState(false)
@@ -68,6 +90,19 @@ export default function AuthModal({ view, pendingStart, kullanici, onViewChange,
     if (ilk) ilk.focus()
     else kutuRef.current?.querySelector('button')?.focus()
   }, [view])
+
+  // Yeni şifre ekranı açılınca bağlantı hâlâ geçerli mi?
+  useEffect(() => {
+    if (view !== 'yeniSifre') return
+    let iptal = false
+    setBaglanti({ durum: 'kontrol', eposta: '', hata: '' })
+    sifreBaglantisiKontrol(sifirlamaAnahtari)
+      .then((r) => !iptal && setBaglanti({ durum: 'gecerli', eposta: r.eposta, hata: '' }))
+      .catch((e) => !iptal && setBaglanti({ durum: 'gecersiz', eposta: '', hata: e?.message || 'Bağlantı geçersiz.' }))
+    return () => {
+      iptal = true
+    }
+  }, [view, sifirlamaAnahtari])
 
   // ESC kapatır; Tab odağı modal içinde tutar
   useEffect(() => {
@@ -99,6 +134,12 @@ export default function AuthModal({ view, pendingStart, kullanici, onViewChange,
 
   function dogrula() {
     const h = {}
+    if (view === 'yeniSifre') {
+      if (!sifre) h.sifre = 'Yeni şifre boş bırakılamaz.'
+      else if (sifre.length < 8) h.sifre = 'Şifre en az 8 karakter olmalı.'
+      if (sifre && sifreTekrar !== sifre) h.sifreTekrar = 'Şifreler aynı değil.'
+      return h
+    }
     if (view === 'kayit' && !ad.trim()) h.ad = 'Ad Soyad boş bırakılamaz.'
     if (!eposta.trim()) h.eposta = 'E-posta boş bırakılamaz.'
     else if (!EPOSTA_RE.test(eposta.trim())) h.eposta = 'Geçerli bir e-posta adresi gir.'
@@ -118,7 +159,8 @@ export default function AuthModal({ view, pendingStart, kullanici, onViewChange,
     setBekliyor(true)
     try {
       const mail = eposta.trim()
-      if (view === 'giris') onSuccess(await login(mail, sifre))
+      if (view === 'yeniSifre') onSuccess(await sifreYenile(sifirlamaAnahtari, sifre))
+      else if (view === 'giris') onSuccess(await login(mail, sifre))
       else if (view === 'kayit') onSuccess(await register(ad.trim(), mail, sifre))
       else {
         await forgotPassword(mail)
@@ -201,7 +243,10 @@ export default function AuthModal({ view, pendingStart, kullanici, onViewChange,
           <div className="space-y-4">
             <p className="flex items-start gap-2 text-sm text-text-2">
               <MailCheck size={18} className="mt-0.5 shrink-0 text-ok-text" />
-              Şifre sıfırlama bağlantısı gönderildi. Gelen kutunu kontrol et.
+              <span>
+                Bu e-postayla bir hesap varsa şifre sıfırlama bağlantısı gönderdik. Gelen kutunu, gelmediyse gereksiz
+                (spam) klasörünü kontrol et. Bağlantı 30 dakika geçerli.
+              </span>
             </p>
             <button
               type="button"
@@ -211,6 +256,65 @@ export default function AuthModal({ view, pendingStart, kullanici, onViewChange,
               Girişe dön
             </button>
           </div>
+        ) : view === 'yeniSifre' ? (
+          baglanti.durum === 'gecersiz' ? (
+            <div className="space-y-4">
+              <p role="alert" className="flex items-start gap-2 text-sm text-bad-text">
+                <TriangleAlert size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
+                {baglanti.hata}
+              </p>
+              <button
+                type="button"
+                onClick={() => onViewChange('sifre')}
+                className="min-h-10 w-full rounded-lg bg-accent px-4 text-sm font-medium text-white hover:opacity-90"
+              >
+                Yeni bağlantı iste
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={gonder} noValidate className="space-y-4">
+              <p className="text-sm text-text-2" aria-live="polite">
+                {baglanti.durum === 'kontrol' ? (
+                  'Bağlantı kontrol ediliyor…'
+                ) : (
+                  <>
+                    <span className="font-medium text-text">{baglanti.eposta}</span> hesabı için yeni şifreni belirle.
+                    Diğer cihazlardaki oturumların kapanacak.
+                  </>
+                )}
+              </p>
+              <Alan
+                id="auth-yeni-sifre"
+                label="Yeni şifre"
+                type="password"
+                value={sifre}
+                onChange={setSifre}
+                hata={hatalar.sifre}
+                autoComplete="new-password"
+              />
+              <Alan
+                id="auth-yeni-sifre-tekrar"
+                label="Yeni şifre (tekrar)"
+                type="password"
+                value={sifreTekrar}
+                onChange={setSifreTekrar}
+                hata={hatalar.sifreTekrar}
+                autoComplete="new-password"
+              />
+              {hatalar.genel && (
+                <p role="alert" className="text-sm text-bad-text">
+                  {hatalar.genel}
+                </p>
+              )}
+              <button
+                type="submit"
+                disabled={mesgul || baglanti.durum !== 'gecerli'}
+                className="min-h-10 w-full rounded-lg bg-accent px-4 text-sm font-medium text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {bekliyor ? 'Bekleniyor…' : 'Şifreyi kaydet ve giriş yap'}
+              </button>
+            </form>
+          )
         ) : (
           <form onSubmit={gonder} noValidate className="space-y-4">
             {(view === 'giris' || view === 'kayit') && (
