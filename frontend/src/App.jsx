@@ -45,8 +45,10 @@ export default function App() {
   const [screen, setScreen] = useState('yukle')
   // Giriş yapan kullanıcı: null | { ad, eposta }
   const [user, setUser] = useState(kayitliKullanici)
-  // Açık modal: null | 'giris' | 'kayit' | 'sifre' | 'sifreGonderildi'
-  const [modal, setModal] = useState(null)
+  // E-postadaki şifre sıfırlama bağlantısı: #sifre-sifirla=<anahtar> (# sonrası sunucuya gitmez)
+  const [sifirlamaAnahtari] = useState(() => window.location.hash.match(/^#sifre-sifirla=([\w-]{10,200})$/)?.[1] || '')
+  // Açık modal: null | 'giris' | 'kayit' | 'sifre' | 'sifreGonderildi' | 'yeniSifre' | 'profil'
+  const [modal, setModal] = useState(() => (sifirlamaAnahtari ? 'yeniSifre' : null))
   // Kullanıcı Başlat'a bastı ama giriş yapmamıştı
   const [pendingStart, setPendingStart] = useState(false)
   // Geçmiş Testlerim paneli açık mı
@@ -81,6 +83,11 @@ export default function App() {
 
   // Bileşen kaldırılırken abonelik kapansın
   useEffect(() => abonelikKapat, [])
+
+  // Sıfırlama anahtarı adres çubuğunda ve tarayıcı geçmişinde kalmasın
+  useEffect(() => {
+    if (sifirlamaAnahtari) window.history.replaceState(null, '', window.location.pathname + window.location.search)
+  }, [sifirlamaAnahtari])
 
   // Gerçek backend: sayfa açılınca kayıtlı oturumu doğrula (süresi dolduysa aşağıdaki olay çıkış yaptırır)
   useEffect(() => {
@@ -350,6 +357,7 @@ export default function App() {
           view={modal}
           pendingStart={pendingStart}
           kullanici={user}
+          sifirlamaAnahtari={sifirlamaAnahtari}
           onViewChange={setModal}
           onClose={modalKapat}
           onSuccess={girisBasarili}

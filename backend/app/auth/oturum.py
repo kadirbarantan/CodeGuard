@@ -12,7 +12,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 
 from app.auth.kullanicilar import disari_ver, id_ile_bul, profil_guncelle
-from app.auth.token import token_coz
+from app.auth.token import token_yuku
 
 router = APIRouter(prefix="/auth", tags=["oturum"])
 
@@ -21,11 +21,24 @@ router = APIRouter(prefix="/auth", tags=["oturum"])
 _bearer = HTTPBearer(auto_error=False, description="Giriş ya da kayıt yanıtındaki token (başına Bearer yazmadan)")
 
 
+def oturumdaki_kullanici(token: str) -> dict | None:
+    """Token geçerliyse kullanıcı. Şifre sıfırlandıysa ondan önce verilmiş token'lar geçersizdir
+    (şifresi ele geçen biri, şifre değişince eski oturumla devam edemesin)."""
+    yuk = token_yuku(token)
+    kullanici = id_ile_bul(yuk["sub"]) if yuk else None
+    if not kullanici:
+        return None
+    degisme = kullanici.get("sifre_degisme")
+    # iat saniyeye yuvarlıdır; değişiklikle aynı saniyede verilen (yeni) token geçerli sayılır
+    if degisme and int(yuk.get("iat", 0)) < int(degisme.timestamp()):
+        return None
+    return kullanici
+
+
 def aktif_kullanici(kimlik: HTTPAuthorizationCredentials | None = Depends(_bearer)) -> dict:
     if not kimlik:
         raise HTTPException(401, "Giriş gerekli.")
-    kullanici_id = token_coz(kimlik.credentials)
-    kullanici = id_ile_bul(kullanici_id) if kullanici_id else None
+    kullanici = oturumdaki_kullanici(kimlik.credentials)
     if not kullanici:
         raise HTTPException(401, "Oturum geçersiz ya da süresi doldu.")
     return kullanici

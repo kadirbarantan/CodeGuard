@@ -24,13 +24,20 @@ def token_uret(kullanici_id: str) -> str:
     return jwt.encode(yuk, _anahtar(), algorithm=ALGORITMA)
 
 
-def token_coz(token: str) -> str | None:
-    """Geçerli bir oturum token'ıysa kullanıcı id'sini, değilse None döner."""
+def token_yuku(token: str) -> dict | None:
+    """Geçerli bir oturum token'ıysa içeriği ({ sub, iat, exp }), değilse None.
+    Şifre değişince eski token'ların geçersiz sayılması auth/oturum.py'de (veritabanına bakar)."""
     try:
         yuk = jwt.decode(token, ayarlar.JWT_SECRET, algorithms=[ALGORITMA])
     except jwt.PyJWTError:
         return None
-    return None if "amac" in yuk else yuk.get("sub")
+    return None if "amac" in yuk or not yuk.get("sub") else yuk
+
+
+def token_coz(token: str) -> str | None:
+    """Geçerli bir oturum token'ıysa kullanıcı id'sini, değilse None döner."""
+    yuk = token_yuku(token)
+    return yuk["sub"] if yuk else None
 
 
 def kisa_imzala(amac: str, dakika: int, **veri) -> str:

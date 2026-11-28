@@ -1,7 +1,8 @@
 """Veritabanı tabloları.
 
     kullanicilar ──< calistirmalar ──< olaylar
-                          └──── rapor (her çalıştırmanın en fazla bir raporu)
+         │                └──── rapor (her çalıştırmanın en fazla bir raporu)
+         └──< sifre_sifirlamalar
 
 JSON alanlarının biçimi frontend'in mock verileriyle aynıdır (bkz. docs/api-sozlesmesi.md).
 Tabloda değişiklik yapınca yeni bir Alembic göçü üretilir:
@@ -40,11 +41,27 @@ class Kullanici(Base):
     github_kurulum_id: Mapped[int | None] = mapped_column(BigInteger)
     google_id: Mapped[str | None] = mapped_column(String(255), unique=True)
     google_eposta: Mapped[str | None] = mapped_column(String(254))
+    # Şifre en son ne zaman değişti (sıfırlama). Bundan önce verilmiş oturum token'ları geçersizdir.
+    sifre_degisme: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # { ad, meslek, digerMeslek, diller } — ilk girişte doldurulur
     profil: Mapped[dict | None] = mapped_column(Json)
     olusturma: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     calistirmalar: Mapped[list["Calistirma"]] = relationship(back_populates="kullanici", cascade="all, delete-orphan")
+
+
+class SifreSifirlama(Base):
+    """Şifre sıfırlama bağlantısı. Bağlantıdaki anahtarın kendisi değil, SHA-256 özeti saklanır."""
+
+    __tablename__ = "sifre_sifirlamalar"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    kullanici_id: Mapped[str] = mapped_column(ForeignKey("kullanicilar.id", ondelete="CASCADE"), index=True)
+    anahtar_ozet: Mapped[str] = mapped_column(String(64), unique=True)
+    olusturma: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    bitis: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # Kullanıldıysa zamanı; bağlantı yalnızca bir kez kullanılabilir
+    kullanildi: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Calistirma(Base):

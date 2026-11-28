@@ -200,10 +200,25 @@ export async function oturumuDogrula() {
   return API_URL ? istek('/auth/me') : null
 }
 
+// Şifre sıfırlama (docs/sifre-sifirlama.md). Yanıt her durumda { ok: true }: e-postanın kayıtlı olup olmadığı sezdirilmez.
 export async function forgotPassword(eposta) {
-  if (API_URL) throw new Error('Şifre sıfırlama henüz hazır değil. Şimdilik GitHub ya da Google ile giriş yapabilirsin.')
+  if (API_URL) return istek('/auth/sifre-sifirla', { method: 'POST', json: { eposta }, oturumsuz: true })
   await bekle()
   return { ok: true }
+}
+
+// E-postadaki bağlantı (#sifre-sifirla=<anahtar>) hâlâ geçerli mi? → { eposta: 'h***@ornek.com' }; geçersizse hata
+export async function sifreBaglantisiKontrol(anahtar) {
+  if (API_URL) return istek('/auth/sifre-sifirla/kontrol', { method: 'POST', json: { anahtar }, oturumsuz: true })
+  await bekle(300)
+  return { eposta: 'd***@codeguard.dev' }
+}
+
+// Yeni şifre. Dönen: kullanıcı + token (giriş yapılmış olur; eski oturumlar kapanır)
+export async function sifreYenile(anahtar, sifre) {
+  if (API_URL) return istek('/auth/sifre-yenile', { method: 'POST', json: { anahtar, sifre }, oturumsuz: true })
+  await bekle()
+  return kullaniciOlustur('Demo Kullanıcı', 'demo@codeguard.dev')
 }
 
 // Mock: her çalıştırmanın konfigürasyonu saklanır; olaylar ve rapor buna göre üretilir

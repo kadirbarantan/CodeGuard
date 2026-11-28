@@ -2,7 +2,7 @@
 
 FastAPI uygulaması. Şu an olanlar:
 
-- E-posta + şifreyle kayıt ve giriş, profil kaydı; GitHub (GitHub App, `../docs/github-app.md`) ve Google ile giriş (`../docs/google-oauth.md`).
+- E-posta + şifreyle kayıt ve giriş, profil kaydı, şifre sıfırlama (`../docs/sifre-sifirlama.md`); GitHub (GitHub App, `../docs/github-app.md`) ve Google ile giriş (`../docs/google-oauth.md`).
 - PostgreSQL veritabanı.
 - Test çalıştırma: kod yükleme (klasör / .zip / tek dosya, örnek proje ya da URL), canlı akış (WebSocket), durdurma, rapor, Geçmiş Testlerim.
 - GitHub repo erişimi (GitHub App): repo · dal · dosya seçimi, Bağlam Çözümleyici, seçilen dosyaları indirip test etme. Kurulum: `../docs/github-app.md`.
@@ -29,6 +29,8 @@ alembic upgrade head            # tabloları kur
 ```
 
 `JWT_SECRET` üretmek için: `python -c "import secrets; print(secrets.token_urlsafe(48))"`
+
+Şifre sıfırlama e-postası için ayar gerekmez: `SMTP_*` satırları boşsa bağlantı uvicorn penceresine yazılır. Gerçek e-posta (Gmail uygulama şifresi) için: `../docs/sifre-sifirlama.md`.
 
 GitHub sekmesini gerçek GitHub'la denemek için ayrıca kendi GitHub App'ini oluştur ve `GITHUB_APP_*` satırlarını doldur: `../docs/github-app.md`. Doldurmazsan diğer her şey çalışır; yalnızca GitHub sekmesi "ayarlar eksik" der.
 
@@ -124,7 +126,8 @@ app/
 ├── main.py            FastAPI uygulaması, CORS, /saglik; açılışta yarım kalan testleri kapatır
 ├── ayarlar.py         .env okuma
 ├── db.py              veritabanı bağlantısı (SQLAlchemy)
-├── modeller.py        tablolar: kullanicilar, calistirmalar, olaylar, raporlar
+├── posta.py           e-posta gönderimi (SMTP; ayar yoksa uvicorn penceresine yazar)
+├── modeller.py        tablolar: kullanicilar, calistirmalar, olaylar, raporlar, sifre_sifirlamalar
 ├── calistirma/        test çalıştırma
 │   ├── router.py      POST /runs, /runs/{id}/durdur, /rapor, /dosya, /kalite, GET /runs
 │   ├── canli.py       WS /runs/{id}/olaylar (canlı akış)
@@ -152,12 +155,13 @@ app/
 │   └── geri_bildirim.py  kapsamayı haritayla birleştirip ajana Türkçe geri bildirim üretir
 └── auth/
     ├── eposta.py      /auth/kayit, /auth/giris
+    ├── sifre_sifirlama.py  /auth/sifre-sifirla, /sifre-sifirla/kontrol, /sifre-yenile
     ├── sifre.py       şifre özetleme (Argon2id)
     ├── github.py      ESKİ OAuth App girişi; 27.11.2026'dan beri siteden çağrılmıyor (github_app.py kullanılıyor)
     ├── github_app.py  /auth/github-app/kur, /callback, /bilet (GitHub ile giriş + GitHub sekmesi: repo erişimi)
     ├── google.py      /auth/google/login, /auth/google/callback (OpenID Connect + PKCE)
     ├── pencere.py     açılır pencerenin son sayfası (sonucu FRONTEND_URL'e iletir)
-    ├── oturum.py      /auth/me, /auth/me/profil
+    ├── oturum.py      /auth/me, /auth/me/profil; şifre değişmeden önceki oturumları reddeder
     ├── token.py       CodeGuard JWT üretme/çözme
     └── kullanicilar.py  kullanıcı deposu (veritabanı)
 ```

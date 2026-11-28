@@ -36,6 +36,19 @@ YUKLEME_KLASORU = Path(os.getenv("YUKLEME_KLASORU") or Path(__file__).resolve().
 # Sahte motor (geçici): canlı akışta iki adım arası bekleme, saniye. Testlerde 0 yapılabilir.
 SAHTE_MOTOR_ADIM_SN = float(os.getenv("SAHTE_MOTOR_ADIM_SN") or "1.3")
 
+# E-posta gönderimi (şifre sıfırlama). SMTP_SUNUCU boşsa e-posta gönderilmez, bağlantı uvicorn penceresine yazılır
+# (yerelde denemek için). Ayrıntı: docs/sifre-sifirlama.md
+SMTP_SUNUCU = os.getenv("SMTP_SUNUCU", "").strip()
+SMTP_PORT = int(os.getenv("SMTP_PORT") or "587")
+SMTP_KULLANICI = os.getenv("SMTP_KULLANICI", "").strip()
+SMTP_SIFRE = os.getenv("SMTP_SIFRE", "")
+# Gönderen adresi; boşsa SMTP_KULLANICI. Ör. "CodeGuard <codeguard@ornek.com>"
+SMTP_GONDEREN = os.getenv("SMTP_GONDEREN", "").strip()
+# starttls (587) | ssl (465) | yok (yalnızca yerel test sunucusu)
+SMTP_GUVENLIK = (os.getenv("SMTP_GUVENLIK") or "starttls").strip().lower()
+# Sıfırlama bağlantısının geçerlilik süresi, dakika
+SIFRE_SIFIRLAMA_DAKIKA = int(os.getenv("SIFRE_SIFIRLAMA_DAKIKA") or "30")
+
 JWT_SECRET = os.getenv("JWT_SECRET", "")
 JWT_SURE_GUN = int(os.getenv("JWT_SURE_GUN", "7"))
 

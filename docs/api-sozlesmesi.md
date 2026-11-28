@@ -2,7 +2,7 @@
 
 Frontend'in `frontend/src/services/api.js` dosyasındaki her fonksiyonun backend'de hangi uca karşılık geldiğini ve verilerin biçimini tanımlar. Mock veriler bu biçimin örnekleridir. Backend aynı alanları aynı adlarla döndürür, böylece arayüz değişmez.
 
-- **Durum:** ✅ backend'de hazır · ⏳ sıradaki adımlarda yazılacak (son güncelleme: 25.11.2026)
+- **Durum:** ✅ backend'de hazır · ⏳ sıradaki adımlarda yazılacak (son güncelleme: 28.11.2026)
 - **Adres:** yerelde `http://localhost:8000`. Frontend bu adresi `VITE_API_URL`'den okur; tanımlı değilse mock çalışır.
 - **Biçim:** istek ve yanıtlar JSON. Alan adları frontend'deki gibi (`runId`, `profilTamam`, `maxRounds` …).
 - **Giriş gereken uçlar:** `Authorization: Bearer <token>` başlığı. Token, kayıt ya da girişte döner (CodeGuard JWT, 7 gün).
@@ -23,7 +23,11 @@ Frontend'in `frontend/src/services/api.js` dosyasındaki her fonksiyonun backend
 | `githubBaglan()` (GitHub sekmesi, giriş yok) | `GET /auth/github-app/kur` (açılır pencere, GitHub App) → token → `/auth/me` | ✅ |
 | `githubHesabiBagla()`, `githubRepoErisimiVer()` (girişli) | `POST /auth/github-app/bilet` → `{ bilet }` (5 dk) → `GET /auth/github-app/kur?bilet=` (açılır pencere) → token → `/auth/me` | ✅ |
 | `googleIleGiris()` | `GET /auth/google/login` (açılır pencere) → token → `/auth/me` | ✅ |
-| `forgotPassword(eposta)` | `POST /auth/sifre-sifirla` `{ eposta }` → her durumda `{ ok: true }` (kayıtlı olup olmadığı sezdirilmez) | ⏳ (e-posta servisi gerekir) |
+| `forgotPassword(eposta)` | `POST /auth/sifre-sifirla` `{ eposta }` → her durumda `{ ok: true }` (kayıtlı olup olmadığı sezdirilmez) · 429 aynı IP'den 15 dk'da 10'dan fazla istek | ✅ (28.11) |
+| `sifreBaglantisiKontrol(anahtar)` (yeni şifre ekranı açılınca) | `POST /auth/sifre-sifirla/kontrol` `{ anahtar }` → `{ eposta: "h***@ornek.com" }` · 400 geçersiz/süresi dolmuş/kullanılmış | ✅ (28.11) |
+| `sifreYenile(anahtar, sifre)` | `POST /auth/sifre-yenile` `{ anahtar, sifre }` → kullanıcı + `token` · 400 geçersiz · 422 şifre < 8 | ✅ (28.11) |
+
+**Şifre sıfırlama** (ayrıntı `docs/sifre-sifirlama.md`): e-postadaki bağlantı `FRONTEND_URL/#sifre-sifirla=<anahtar>` (30 dk, tek kullanımlık; yeni istek eskisini iptal eder). Şifre değişince o ana kadar verilmiş bütün token'lar 401 olur (WebSocket'te 4401). Yalnızca GitHub/Google ile açılmış hesaplar da bu yolla şifre belirleyebilir.
 
 **Kurallar:** şifre en az 8 karakter. E-posta küçük harfe çevrilerek saklanır. Aynı e-postayla ikinci kayıt 409 döner. GitHub/Google'ın doğruladığı e-posta var olan bir hesapla eşleşirse o hesaba bağlanır. GitHub/Google ile açılmış (şifresiz) hesapla şifre girişi 401 döner.
 
@@ -145,7 +149,8 @@ Hepsi giriş ister. Biçimler api.js'teki mock'la aynı.
 ## 4. Veritabanı karşılıkları (`backend/app/modeller.py`)
 | Tablo | Ne tutar |
 |---|---|
-| `kullanicilar` | hesap, şifre özeti (Argon2id), GitHub/Google bağlantısı, GitHub App kurulumu (`github_kurulum_id`, göç 0002), `profil` (JSON) |
+| `kullanicilar` | hesap, şifre özeti (Argon2id), GitHub/Google bağlantısı, GitHub App kurulumu (`github_kurulum_id`, göç 0002), `sifre_degisme` (göç 0003), `profil` (JSON) |
+| `sifre_sifirlamalar` | şifre sıfırlama bağlantıları: anahtarın SHA-256 özeti, bitiş, kullanıldı mı (göç 0003) |
 | `calistirmalar` | `runId`, sahibi, `proje`, `secim` (JSON), `durum`, `ozet` (geçmiş listesindeki skorlar), `hata` |
 | `olaylar` | canlı akış olayları, `sira` ile (sayfa yenilenince tekrar oynatmak için) |
 | `raporlar` | getReport'un döndürdüğü nesnenin tamamı (JSON), `kalite_skoru` |
