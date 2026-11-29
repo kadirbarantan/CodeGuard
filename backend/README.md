@@ -107,6 +107,7 @@ MOTOR=gercek
 - Gemini anahtarı olmadan denemek için `AJAN_LLM=sahte`: yalnızca "Örnek projeyle dene" çalışır, yanıtlar `ornekler/sahte-ajan/blog-api` senaryosundan gelir (Docker yine gerekir).
 - Aynı anda tek test çalışır; ikinci test "Sıra" adımıyla bekler.
 - Her çalıştırmanın ajan çıktıları `yuklemeler/<runId>/` altında: `sonuc.json` (ölçüm için), istemler, sandbox çıktıları.
+- Testler bitince İçgörü Ajanı tek istekle kodu yorumlar ve testlerin ulaşamadığı satırları açıklar (Kod Yorumu ve Kod sekmeleri). Yanıt alınamazsa rapor kodun belge metinleriyle kalır.
 
 ## Tabloyu değiştirince
 
@@ -157,7 +158,8 @@ app/
 │   └── ornek_veri.json  frontend mock'larından üretilir, elle düzenlenmez
 ├── motor/             gerçek test motoru (Faz 3–4)
 │   ├── gercek_motor.py  sitenin "Testi Başlat"ını birim ajanına bağlar (MOTOR=gercek; sahte motorla aynı calistir(run_id))
-│   ├── rapor.py       ajanın sonucunu sitenin rapor biçimine çevirir (Kod Yorumu ve içgörüler Kod Haritası'ndan)
+│   ├── icgoru.py      İçgörü Ajanı: Kod Yorumu ve kapsanmayan satırların açıklaması (tek istek)
+│   ├── rapor.py       ajanın sonucunu sitenin rapor biçimine çevirir
 │   ├── sandbox.py     testleri Docker kapsayıcısında K5 kurallarıyla çalıştırır (Oturum: kurulum bir kez, test her tur)
 │   ├── llm.py         dil modeli katmanı: Gemini, sahte model, dakikalık sınır, yeniden deneme, token tavanı ve günlük
 │   └── birim/         birim ajanı (LangGraph): graf.py düğümler, istemler.py, araclar.py, denetim.py hile denetimi,
@@ -180,6 +182,8 @@ app/
 ```
 
 ## Sorun çıkarsa
+
+- **"Testi Başlat"a basınca test açılmıyorsa:** butonun altındaki kırmızı kutuyu oku; mesaj orada, seçimini değiştirene kadar kalır. Docker mesajıysa Docker Desktop'ı aç ve balina simgesi "Engine running" diyene kadar bekle. "Sunucuda beklenmeyen bir hata oluştu" diyorsa uvicorn penceresindeki `ERROR: Beklenmeyen hata` satırı ve altındaki traceback nedeni söyler. "Sunucuya ulaşılamadı" diyorsa backend kapalıdır ya da `frontend/.env.local`'daki `VITE_API_URL` yanlıştır. "Sunucu yanıt vermiyor" diyorsa ya da canlı akışa adım gelmiyorsa uvicorn penceresi fareyle seçim modunda kalmış olabilir: pencerede Enter'a bas (klasik PowerShell penceresinde kalıcı çözüm: başlığa sağ tık → Özellikler → "Hızlı Düzenleme Modu"nu kapat). uvicorn "Waiting for application startup."ta kalırsa 20 sn sonra pencereye "Timeout (0:00:20)!" ve takıldığı satırlar yazılır; bunları paylaş. 29.11'deki takılmanın nedeni veritabanı bağlantısıydı: Windows'ta `localhost` önce IPv6'ya gidiyor ve bağlantı asılı kalıyordu. Backend artık `127.0.0.1`'e bağlanıyor (`.env`'de `localhost` yazsa da) ve veritabanına 10 sn'de bağlanamazsa hata veriyor.
 
 - **Test "Ajanlar çalışıyor"da takılıyorsa ya da backend kendi kendine yeniden başlıyorsa:** uvicorn'u `--reload-dir app` ile başlattığından emin ol. Bu olmadan `--reload`, yüklenen kodlardaki `.py` dosyalarını (backend/yuklemeler) da izler; Python projesi yüklenince backend yeniden başlar ve test yarıda kalır.
 

@@ -1,0 +1,29 @@
+{
+  "project_summary": "blog-api, FastAPI ile yazılmış küçük bir blog servisi: yazı oluşturma, listeleme, okuma ve silme uçları ile kullanıcı kaydı. Veriler bellekteki listelerde tutuluyor (app/db.py); sayfalama, ayarlar, şifre özetleme ve adres metni üretimi yardımcı modüllerde.",
+  "files": [
+    {"path": "app/posts.py", "summary": "Yazı uçları: oluşturma, sayfalı listeleme, kimlikle okuma ve silme; girdi doğrulaması burada."},
+    {"path": "app/pagination.py", "summary": "Listeyi sayfalara bölen saf yardımcı fonksiyonlar."},
+    {"path": "app/core/config.py", "summary": "PAGE_SIZE ve DEBUG ortam değişkenlerini okuyan ayar fonksiyonları."},
+    {"path": "app/core/security.py", "summary": "Şifreyi SHA-256 ile özetleyen ve doğrulayan fonksiyonlar."},
+    {"path": "app/users.py", "summary": "Kullanıcı ekleme ve arama işlemleri."},
+    {"path": "app/db.py", "summary": "Bellekteki yazı ve kullanıcı listelerine erişim ve testler için temizleme."},
+    {"path": "app/models/post.py", "summary": "Yazı veri sınıfı ve kısa özet üreten metodu."},
+    {"path": "app/utils/slug.py", "summary": "Başlıktan adres metni (slug) üreten yardımcı."}
+  ],
+  "units": [
+    {"unit": "app/posts.py::create_post", "description": "Başlığı ve içerik uzunluğunu denetleyip yeni yazıyı listeye ekler; kimliği listenin uzunluğundan üretir. Belge yalnızca boşluktan oluşan başlığı da reddettiğini söylüyor, kod ise yalnızca boş başlığı reddediyor.", "risk_reason": "Kimlik len(db) + 1 ile üretildiği için bir yazı silindikten sonra aynı kimlik ikinci kez verilebilir; bu veri karışıklığına yol açar.", "raise_risk": true},
+    {"unit": "app/posts.py::list_posts", "description": "Yazıları PAGE_SIZE ayarına göre sayfalayıp döndürür; sayfalama hatasını 400'e çevirir.", "risk_reason": "Sayfa boyutu ve sayfa doğrulaması başka modüllere bağlı; oradaki bir hata doğrudan bu uca yansıyor."},
+    {"unit": "app/posts.py::get_post", "description": "Kimliği verilen yazıyı listede arar; bulamazsa 404 döner."},
+    {"unit": "app/posts.py::delete_post", "description": "Kimliği verilen yazıyı listeden siler; yoksa 404 döner.", "risk_reason": "Silme, kimlik üretimini (create_post) etkileyen paylaşılan listeyi değiştiriyor."},
+    {"unit": "app/pagination.py::paginate", "description": "İstenen sayfanın öğelerini ve toplam sayfa sayısını döndürür; 1'den küçük sayfayı 1'e çeker. Belge toplam sayfadan büyük sayfa için ValueError diyor, kod ise boş liste döndürüyor.", "risk_reason": "Sınır değerleri (sayfa ve sayfa boyutu) birden çok dalda ele alınıyor."},
+    {"unit": "app/core/config.py::get_page_size", "description": "PAGE_SIZE ortam değişkenini tam sayıya çevirir; değişken yoksa 10 döner. Belgeye göre sayı olmayan ya da 1'den küçük değerde de 10 dönmeli, kod ise hata veriyor ya da değeri olduğu gibi döndürüyor."},
+    {"unit": "app/core/security.py::hash_password", "description": "Şifrenin SHA-256 özetini döndürür; 8 karakterden kısa şifrede ValueError fırlatır.", "risk_reason": "Tuzsuz SHA-256 şifre saklamak için zayıf; aynı şifreler aynı özeti üretir.", "raise_risk": true},
+    {"unit": "app/core/security.py::verify_password", "description": "Verilen şifrenin özetini kayıtlı özetle karşılaştırır. Kısa şifrede hash_password'ün fırlattığı hata dışarı çıkıyor; belge hata fırlatmadığını söylüyor."},
+    {"unit": "app/utils/slug.py::slugify", "description": "Metni küçük harfe çevirip harf ve rakam dışındaki karakterleri tireye dönüştürür. Türkçe harfler Latin karşılıklarına çevrilmediği için siliniyor."}
+  ],
+  "insights": [
+    {"file": "app/posts.py", "line": 60, "text": "Testler silmeyi yalnızca listedeki ilk yazıyla denedi; döngünün sonraki yazıya geçtiği durum hiç çalışmadı. İki yazı ekleyip ikincisini silen bir test bu yolu çalıştırır."},
+    {"file": "app/users.py", "line": 22, "text": "Aranan kullanıcı hep listedeki ilk kayıttı. Önce başka bir kullanıcı ekleyip sonra ikinci kullanıcıyı arayan bir test bu yolu çalıştırır."},
+    {"file": "app/users.py", "line": 31, "text": "E-postayla aramada eşleşme hep ilk kayıtta bulundu. Birden çok kullanıcı ekleyip sonuncusunu e-postasıyla arayan bir test gerekir."}
+  ]
+}

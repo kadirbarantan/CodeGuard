@@ -1,5 +1,5 @@
 // Test konfigürasyonu kartı: girdi (kod ya da URL), alan/dil/tür seçimi ve başlat butonu.
-import { Play, ShieldCheck } from 'lucide-react'
+import { Loader2, Play, ShieldCheck, TriangleAlert } from 'lucide-react'
 import GirdiSecici, { GirdiSekmeleri } from './GirdiSecici'
 import Secici from './Secici'
 import TurSecici from './TurSecici'
@@ -37,7 +37,19 @@ const ALAN_SECENEKLERI = Object.entries(ALANLAR).map(([deger, a]) => ({
 }))
 
 // onGirisYapildi / onKullaniciGuncelle / onGirisAc: GitHub sekmesindeki bağlanma adımları için (App'ten)
-export default function ConfigCard({ config, onChange, user, onStart, onGirisYapildi, onKullaniciGuncelle, onGirisAc, yanYana = false }) {
+// baslatiliyor: başlatma isteği sürüyor; baslatmaHatasi: başlatılamadı ya da test yarıda kaldı (butonun altında kalır)
+export default function ConfigCard({
+  config,
+  onChange,
+  user,
+  onStart,
+  onGirisYapildi,
+  onKullaniciGuncelle,
+  onGirisAc,
+  yanYana = false,
+  baslatiliyor = false,
+  baslatmaHatasi = '',
+}) {
   const alan = config.alan
   const urlModu = config.kaynak === 'url'
   const sadeceBirim = !arayuzDesteklenir(alan)
@@ -187,12 +199,34 @@ export default function ConfigCard({ config, onChange, user, onStart, onGirisYap
               <button
                 type="button"
                 disabled={!hazir}
-                onClick={() => onStart(config)}
-                className="flex min-h-13 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-accent to-accent-2 px-4 py-3.5 text-lg font-bold text-white shadow-kart transition-[filter] hover:brightness-110 disabled:cursor-not-allowed disabled:from-soft disabled:to-soft disabled:text-muted"
+                aria-busy={baslatiliyor || undefined}
+                onClick={() => {
+                  if (!baslatiliyor) onStart(config) // istek sürerken ikinci tıklama yeni test açmasın
+                }}
+                className="flex min-h-13 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-accent to-accent-2 px-4 py-3.5 text-lg font-bold text-white shadow-kart transition-[filter] hover:brightness-110 disabled:cursor-not-allowed disabled:from-soft disabled:to-soft disabled:text-muted aria-busy:cursor-wait"
               >
-                <Play size={18} className="fill-current" aria-hidden="true" />
-                Testi Başlat
+                {baslatiliyor ? (
+                  <>
+                    <Loader2 size={18} className="animate-spin" aria-hidden="true" />
+                    Başlatılıyor…
+                  </>
+                ) : (
+                  <>
+                    <Play size={18} className="fill-current" aria-hidden="true" />
+                    Testi Başlat
+                  </>
+                )}
               </button>
+              {/* Başlatılamadıysa ya da test yarıda kaldıysa nedeni: kullanıcı seçimini değiştirene kadar görünür */}
+              {baslatmaHatasi && (
+                <p
+                  role="alert"
+                  className="mt-3 flex items-start gap-2 rounded-lg border border-bad bg-bad-bg px-3 py-2 text-left text-sm text-bad-text"
+                >
+                  <TriangleAlert size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+                  <span>{baslatmaHatasi}</span>
+                </p>
+              )}
               {(!hazir || !user) && (
                 <p className="mt-2 text-center text-xs text-muted">
                   {/* Önce girdi, sonra test türü istenir */}

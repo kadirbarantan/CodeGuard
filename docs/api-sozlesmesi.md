@@ -9,6 +9,7 @@ Frontend'in `frontend/src/services/api.js` dosyasındaki her fonksiyonun backend
 - **Hata:** `{ "detail": "Kullanıcıya gösterilebilecek Türkçe mesaj" }`.
   - Durum kodları: 400 geçersiz istek, 401 giriş gerekli / hatalı, 404 bulunamadı (başkasının çalıştırması da 404), 409 çakışma, 413 yükleme çok büyük, 503 sunucu kurulumu eksik (ör. Docker kapalı).
   - 422 alan doğrulama hatasıdır; `detail` bir liste olur. Frontend formları aynı kuralları zaten kendisi denetlediği için normalde görülmez.
+  - 500 beklenmeyen sunucu hatasıdır: yine `{ "detail": "Sunucuda beklenmeyen bir hata oluştu (HataTürü). Ayrıntı uvicorn penceresinde." }` döner ve CORS başlığı taşır; site mesajı gösterebilir (ayrıntı uvicorn penceresine yazılır). Site yalnızca sunucuya hiç ulaşamazsa "Sunucuya ulaşılamadı" der.
 - Her kullanıcı yalnızca kendi çalıştırmalarını görür.
 
 ## 1. Kimlik ve profil
@@ -84,11 +85,12 @@ Frontend'in `frontend/src/services/api.js` dosyasındaki her fonksiyonun backend
   - **.zip ya da tek dosya:** tek parça.
   - **Sınırlar (K5):** toplam 5 MB, 200 dosya (zip açılmış hâliyle). `node_modules`, `bin`, `obj`, `venv`, `.venv`, `.git`, `__pycache__` atlanır. Aşılırsa 413.
   - Bütün dosyalar tek bir üst klasördeyse (`blog-api/...`) proje adı o klasörün adı olur; zipte üst klasör yoksa zip'in adı.
+  - Bu üst klasör kaydedilirken atılır (`kaynak/app/...`). **Klasörün kendisi bir Python paketiyse** (kökünde `__init__.py` varsa, ör. `kutuphane/`) korunur: `kaynak/kutuphane/...`. Atılsa paketin adı kaybolur, paket içi import'lar kırılır ve testler toplanamaz (29.11).
   - **Güvenlik:** `../`, mutlak yol ve sürücü harfi içeren yollar 400 ile reddedilir; zipteki sembolik bağlantılar atlanır; şifreli zip kabul edilmez. Dosyalar yalnızca çalıştırmanın kendi klasörüne (`backend/yuklemeler/<runId>/kaynak`) yazılır.
 - `kaynak = github` için `secim` içinde ek alan: `github: { repo, dal, commit, secilenler: [yol…] }` ve `dosyalar` gönderilmez (bölüm 3). ✅
 - **Gerçek motorda (`MOTOR=gercek`) ek hatalar** (dosyalar kaydedilmeden, test başlamadan):
-  - 400 `"Bu seçim henüz desteklenmiyor: …"`: URL ile test, Python dışı dil ya da Birim dışında bir test türü seçildiyse. Mesaj neyin kaldırılacağını söyler; frontend `detail`'i bildirim olarak gösterir.
-  - 503: sunucu kurulumu eksikse (Docker Desktop kapalı, sandbox imajı yok, `GEMINI_API_KEY` boş; `AJAN_LLM=sahte` iken örnek proje dışında bir proje).
+  - 400 `"Bu seçim henüz desteklenmiyor: …"`: URL ile test, Python dışı dil ya da Birim dışında bir test türü seçildiyse. Mesaj neyin kaldırılacağını söyler; frontend `detail`'i "Testi Başlat" butonunun altında gösterir (kullanıcı seçimini değiştirene kadar kalır).
+  - 503: sunucu kurulumu eksikse (Docker Desktop kapalı, sandbox imajı yok, `GEMINI_API_KEY` boş; `AJAN_LLM=sahte` iken örnek proje dışında bir proje). Docker denetimi en fazla 20 sn sürer; Docker yanıt vermezse (uyanıyor ya da takılmış) 503 "Docker 20 saniyede yanıt vermedi…" döner, istek sitenin 30 sn'lik sınırına düşmez.
 
 ### 2.2 `WS /runs/{runId}/olaylar`: canlı akış
 - Tarayıcı WebSocket'e başlık ekleyemediği için bağlandıktan sonraki **ilk mesaj** `{ "token": "…" }` olur (10 sn içinde).
@@ -108,7 +110,7 @@ Frontend'in `frontend/src/services/api.js` dosyasındaki her fonksiyonun backend
   - `grup` yalnızca birden fazla test grubu seçiliyse gelir: `Birim + Arayüz | Kullanılabilirlik | Erişilebilirlik | Ortak`.
   - `metrics` birikimlidir (son olaydaki değer geçerlidir). Kullanılabilirlikte `{ ux, desen, renk, bulgu }`, erişilebilirlikte `{ uyum, lighthouse, ihlal, kritik }`.
   - Yalnızca denetim seçildiyse `round` ve `maxRounds` 1 olur.
-  - **Gerçek motorda** her adımda ek alan `ilerleme` (0–1) gelir; sitedeki plan çubuğu bunu kullanır (sahte motorda yoktur, plan olay sayısından kestirilir). Ajan adları: `Planlayıcı Ajan`, `Test Yazıcı Ajan`, `Doğrulayıcı · Standardizasyon Katmanı`, son adım `Raporlayıcı`; başka test çalışıyorsa ilk adım `Sıra` (bekliyor).
+  - **Gerçek motorda** her adımda ek alan `ilerleme` (0–1) gelir; sitedeki plan çubuğu bunu kullanır (sahte motorda yoktur, plan olay sayısından kestirilir). Ajan adları: `Planlayıcı Ajan`, `Test Yazıcı Ajan`, `Doğrulayıcı · Standardizasyon Katmanı`, `İçgörü Ajanı` (Kod Yorumu ve içgörüler), son adım `Raporlayıcı`; başka test çalışıyorsa ilk adım `Sıra` (bekliyor).
 - **Bitiş:** `{ "type": "done", "runId": "…" }`. Ardından frontend raporu ister.
 - **Durduruldu:** `{ "type": "durduruldu" }` (Durdur'a basıldıktan sonra bağlantı açıksa).
 - **Kurulum / başlatma hatası (K5):** `{ "type": "hata", "durum": "kurulumHatasi", "mesaj": "requirements.txt kurulamadı: …" }`.
@@ -126,8 +128,8 @@ Biçim mock dosyalarıyla birebir aynı. Alanların tam listesi oradadır:
   - `coverage { testEdilebilir, toplam, dal }` tam sayıdır (aşağı yuvarlanır). `etkilesim: { kapsanan: 0, toplam: 0 }`, `akislar: []`, `sayfalar: []`.
   - `olasiHatalar[]`: `{ tur: "birim", baslik, konum: "dosya:satır", dosya, satir, gerekce, test }`.
   - `testDosyalari[]`: ajanın yazdığı test dosyaları (`kod` dahil), sonuçlar son 3 çalıştırmadan.
-  - `kodYorumu`: Kod Haritası'ndan; `kaynak: "harita"` (açıklamalar kodun belge metinlerinden, yapay zekâdan değil). Birimde `testSayisi` kestirilemezse `null`.
-  - `icgoruler`: kapsanmayan satırların açıklaması, Kod Haritası'ndaki dal ve hata yolu bilgisinden (İçgörü Ajanı henüz yok).
+  - `kodYorumu`: dal, hata yolu, bağımlılık ve risk Kod Haritası'ndan. Proje, dosya ve birim açıklamaları ile risk gerekçeleri İçgörü Ajanı'ndan (`kaynak: "llm"`, 30.11). Ajan yanıt veremezse açıklamalar kodun belge metinlerinden gelir (`kaynak: "harita"`). İçgörü Ajanı ciddi bir sorun (güvenlik, veri kaybı) gördüğünde birimin `risk`ini `yuksek` yapabilir. Birimde `testSayisi` kestirilemezse `null`.
+  - `icgoruler`: kapsanmayan satırların açıklaması İçgörü Ajanı'ndan; yoksa Kod Haritası'ndaki dal ve hata yolu bilgisinden.
   - `kaliteSkoru: null`, `kaliteDurumu: "yok"`: mutasyon testi henüz yok; frontend "Henüz yok" gösterir ve kalite ucunu sormaz.
   - Ek alanlar (sitede henüz gösterilmiyor): `motor: "gercek"`, `model`, `bitisNedeni`, `incelenecekTestler` (son turda hâlâ kalan ama Olası Hata olarak işaretlenmediği için çıkarılan testler, `{ test, mesaj }`), `duzeltilenTestler`.
   - `GET /runs/{id}/dosya`: test edilen projenin kendi dosyası; yalnızca rapordaki `dosyalar`'da listelenen yollar verilir.

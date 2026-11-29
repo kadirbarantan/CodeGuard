@@ -16,3 +16,6 @@ Bilerek konan sorunlar:
 - `tur2/`: kalan testler Olası Hata olarak işaretlenir, kapsanmayan dallar için testler eklenir.
 
 Klasörler ad sırasıyla okunur (`app/motor/birim/sahte_senaryo.py`). Yanıtlar bitince ajan değişiklik yapmaz; döngü durur.
+
+`icgoru.json`: İçgörü Ajanı'nın (`app/motor/icgoru.py`) yanıtı: Kod Yorumu ve testlerin ulaşamadığı yerlerin açıklaması.
+Sıradan bağımsızdır; yalnızca site gerçek motorla ve `AJAN_LLM=sahte` ile çalışırken kullanılır (belge 28).

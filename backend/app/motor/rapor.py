@@ -3,11 +3,10 @@
 Biçim frontend/src/mock/report.js ile aynıdır; sahte motorun ürettiği raporun yerini alır.
 Şimdilik yalnızca Python + Birim testi olduğu için arayüz alanları (akislar, sayfalar, etkilesim) boş gelir.
 
-Yapay zekâ kullanılmayan kısımlar (ek istek harcamaz):
-- Kod Yorumu: Kod Haritası'ndan (tree-sitter). Açıklamalar kodun kendi belge metinlerinden (docstring) alınır;
-  dosya ve birim açıklamasını yapay zekânın yazdığı sürüm sonraki adımdadır.
-- İçgörüler: kapsanmayan her satır için Kod Haritası'ndaki dal ve hata yolu bilgisinden üretilen açıklama
-  (ajana her tur verilen geri bildirimin aynısı). İçgörü Ajanı'nın (LLM) yazdığı sürüm sonraki adımdadır.
+- Kod Yorumu: dal, hata yolu, bağımlılık ve risk Kod Haritası'ndan (tree-sitter). Proje, dosya ve birim açıklamaları ile
+  risk gerekçeleri İçgörü Ajanı'ndan (app/motor/icgoru.py, tek istek); o yoksa kodun belge metinlerinden (docstring).
+- İçgörüler: kapsanmayan satırların açıklaması İçgörü Ajanı'ndan; yoksa Kod Haritası'ndaki dal ve hata yolu bilgisinden
+  (ajana her tur verilen geri bildirimin aynısı).
 - Kalite skoru (mutasyon testi) henüz hesaplanmıyor: `kaliteDurumu: "yok"`.
 """
 from __future__ import annotations
@@ -112,51 +111,63 @@ def _test_sayisi(birim: dict, testler) -> int | None:
     return sayi or None
 
 
-def kod_yorumu(harita: dict, sonuc: dict, proje: str) -> dict:
-    """Kod Yorumu sekmesi (mock/kodYorumu.js biçimi), Kod Haritası'ndan."""
+def kod_yorumu(harita: dict, sonuc: dict, proje: str, yorum: dict | None = None) -> dict:
+    """Kod Yorumu sekmesi (mock/kodYorumu.js biçimi).
+
+    Deterministik kısım Kod Haritası'ndan. `yorum` (İçgörü Ajanı, app/motor/icgoru.py) varsa proje, dosya ve birim
+    açıklamaları ile risk gerekçeleri ondan gelir; yorumu olmayan birimde belge metni (docstring) kullanılır.
+    """
     birimler = {b["id"]: b for b in harita["birimler"]}
     testler = _test_cagrilari(sonuc.get("test_dosyalari", []))
+    y = yorum or {"ozet": "", "dosyalar": {}, "birimler": {}}
     dosyalar = []
     for d in harita["dosyalar"]:
         islevler = [birimler[i] for i in d["birimler"] if i in birimler and birimler[i]["tur"] != "sinif"]
         if not d["hedef"] or not islevler:
             continue
+        kartlar = []
+        for b in islevler:
+            yb = y["birimler"].get(b["id"]) or {}
+            risk = "yuksek" if yb.get("riskYukselt") else b.get("risk", "dusuk")
+            kartlar.append({
+                "ad": b["tam_ad"],
+                "tur": b["tur"],
+                "imza": b["imza"],
+                "satir": b["satirlar"],
+                "aciklama": yb.get("aciklama") or _belge_metni(b.get("belge"))
+                or "Belge metni (docstring) yok; ne yaptığı yalnızca koddan anlaşılıyor.",
+                "dallar": len(b.get("dallar", [])),
+                "hataYollari": [h["ozet"] for h in b.get("hata_yollari", [])],
+                "bagimliliklar": [x.split("::")[-1] for x in b.get("bagimliliklar", [])],
+                "risk": risk,
+                "riskNedeni": (yb.get("riskNedeni") if risk != "dusuk" else None)
+                or (_risk_nedeni({**b, "risk": risk}) if b.get("test_edilebilir", True) else b.get("neden")),
+                "testSayisi": _test_sayisi(b, testler),
+            })
         dosyalar.append({
             "yol": d["yol"],
-            "ozet": _belge_metni(d.get("belge")) or "Dosyanın belge metni (docstring) yok.",
-            "birimler": [
-                {
-                    "ad": b["tam_ad"],
-                    "tur": b["tur"],
-                    "imza": b["imza"],
-                    "satir": b["satirlar"],
-                    "aciklama": _belge_metni(b.get("belge")) or "Belge metni (docstring) yok; ne yaptığı yalnızca koddan anlaşılıyor.",
-                    "dallar": len(b.get("dallar", [])),
-                    "hataYollari": [h["ozet"] for h in b.get("hata_yollari", [])],
-                    "bagimliliklar": [x.split("::")[-1] for x in b.get("bagimliliklar", [])],
-                    "risk": b.get("risk", "dusuk"),
-                    "riskNedeni": _risk_nedeni(b) if b.get("test_edilebilir", True) else b.get("neden"),
-                    "testSayisi": _test_sayisi(b, testler),
-                }
-                for b in islevler
-            ],
+            "ozet": y["dosyalar"].get(d["yol"]) or _belge_metni(d.get("belge")) or "Dosyanın belge metni (docstring) yok.",
+            "birimler": kartlar,
         })
     toplam = sum(len(d["birimler"]) for d in dosyalar)
     sira = ((sonuc.get("plan") or {}).get("order_note") or "").strip()
     return {
-        # Açıklamaların kaynağı: "harita" = kodun belge metinleri (yapay zekâ değil); site alttaki notu buna göre yazar
-        "kaynak": "harita",
-        "ozet": f"{proje}: {len(dosyalar)} Python dosyasında {toplam} fonksiyon ve metot. Açıklamalar kodun kendi belge "
-                "metinlerinden (docstring) alındı; dal, hata yolu, bağımlılık ve risk Kod Haritası'ndan.",
+        # Açıklamaların kaynağı: "llm" = İçgörü Ajanı · "harita" = kodun belge metinleri (yapay zekâ yok).
+        # Site alttaki notu buna göre yazar.
+        "kaynak": "llm" if yorum else "harita",
+        "ozet": y["ozet"] or f"{proje}: {len(dosyalar)} Python dosyasında {toplam} fonksiyon ve metot. Açıklamalar kodun kendi "
+                "belge metinlerinden (docstring) alındı; dal, hata yolu, bağımlılık ve risk Kod Haritası'ndan.",
         "testSirasi": f"Planlayıcı ajan: {sira}" if sira else "Planlayıcı ajan testlere yüksek riskli birimlerden başladı.",
         "digerDil": harita.get("diger_dil", []),
         "dosyalar": dosyalar,
     }
 
 
-def icgoruler(sonuc: dict) -> dict[str, str]:
-    """Kapsanmayan satırların açıklaması: { "app/posts.py:28": "…" } (Kod sekmesinde satıra tıklanınca görünür)."""
+def icgoruler(sonuc: dict, yorum: dict | None = None) -> dict[str, str]:
+    """Kapsanmayan satırların açıklaması: { "app/posts.py:28": "…" } (Kod sekmesinde satıra tıklanınca görünür).
+    İçgörü Ajanı'nın açıklaması varsa o, yoksa Kod Haritası'ndaki dal ve hata yolu bilgisinden üretilen cümle."""
     tur = sonuc.get("tur_sayisi") or 1
+    llm = (yorum or {}).get("icgoruler") or {}
     sonuc_ = {}
     for eksik in sonuc.get("kapsanmayanlar", []):
         dosya = eksik["birim"].split("::")[0]
@@ -164,7 +175,7 @@ def icgoruler(sonuc: dict) -> dict[str, str]:
             satirlar = madde.get("satirlar") or ([madde["satir"]] if madde.get("satir") else [])
             metin = f"Ajan {tur} turda bu satırı çalıştıran bir test yazamadı. {madde['aciklama']}"
             for s in satirlar:
-                sonuc_.setdefault(f"{dosya}:{s}", metin)
+                sonuc_.setdefault(f"{dosya}:{s}", llm.get(f"{dosya}:{s}") or metin)
     return sonuc_
 
 
@@ -186,8 +197,8 @@ def _dosyalar(harita: dict, sonuc: dict) -> list[dict]:
     return liste
 
 
-def birim_raporu(sonuc: dict, harita: dict, secim: dict, *, run_id: str, proje: str, tarih: str) -> dict:
-    """`birim_testi`'nin "tamamlandi" sonucundan sitenin raporu."""
+def birim_raporu(sonuc: dict, harita: dict, secim: dict, *, run_id: str, proje: str, tarih: str, yorum: dict | None = None) -> dict:
+    """`birim_testi`'nin "tamamlandi" sonucundan sitenin raporu. `yorum`: İçgörü Ajanı'nın çıktısı (yoksa deterministik)."""
     kapsama = sonuc.get("kapsama") or {}
     testler = sonuc.get("testler") or {}
     s = {k: secim[k] for k in SECIM_ALANLARI if secim.get(k) not in (None, "")}
@@ -209,7 +220,7 @@ def birim_raporu(sonuc: dict, harita: dict, secim: dict, *, run_id: str, proje: 
         "kaliteSkoru": None,
         "kaliteDurumu": "yok",
         "dosyalar": _dosyalar(harita, sonuc),
-        "icgoruler": icgoruler(sonuc),
+        "icgoruler": icgoruler(sonuc, yorum),
         "akislar": [],
         "sayfalar": [],
         "olasiHatalar": [
@@ -225,7 +236,7 @@ def birim_raporu(sonuc: dict, harita: dict, secim: dict, *, run_id: str, proje: 
             for oh in sonuc.get("olasi_hatalar", [])
         ],
         "testDosyalari": sonuc.get("test_dosyalari", []),
-        "kodYorumu": kod_yorumu(harita, sonuc, proje),
+        "kodYorumu": kod_yorumu(harita, sonuc, proje, yorum),
         # Sitede henüz gösterilmeyen ama raporda duran bilgiler (belge 27: sonraki arayüz işi)
         "motor": "gercek",
         "model": sonuc.get("model"),
