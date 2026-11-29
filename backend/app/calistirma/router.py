@@ -7,6 +7,9 @@
 - GET  /runs/{id}/dosya      Kod sekmesindeki dosyanın içeriği
 - GET  /runs/{id}/kalite     kalite skoru (hesaplanıyorsa null)
 Canlı akış (WebSocket) ayrı dosyada: canli.py.
+
+Testi hangi motorun çalıştıracağı .env'deki MOTOR ile seçilir (belge 27): sahte (varsayılan) ya da gercek.
+Gerçek motor şimdilik yalnızca Python + Birim testi yapar; diğer seçimler test başlamadan 400 ile reddedilir.
 """
 import shutil
 import uuid
@@ -25,6 +28,7 @@ from app.db import get_db
 from app.github import repo as github_repo
 from app.github.router import calistir as github_calistir
 from app.modeller import Calistirma
+from app.motor import gercek_motor
 from app.sahte_motor import motor
 from app.sahte_motor.olaylar import url_adi
 from app.sahte_motor.rapor import dosya_kaynagi
@@ -51,6 +55,13 @@ async def baslat(
         s = secimi_coz(secim)
     except SecimHatasi as h:
         raise HTTPException(400, str(h)) from h
+    gercek = ayarlar.MOTOR == "gercek"
+    if gercek:
+        # Dosyalar kaydedilmeden ve GitHub'dan indirilmeden önce: yapılamayacak test hiç başlamasın
+        if neden := gercek_motor.desteklenmiyor(s):
+            raise HTTPException(400, neden)
+        if eksik := await run_in_threadpool(gercek_motor.hazirlik_eksigi, s):
+            raise HTTPException(503, eksik)
 
     dosyalar = [d for d in dosyalar if not isinstance(d, str)]
     run_id = str(uuid.uuid4())
@@ -85,7 +96,7 @@ async def baslat(
             raise HTTPException(h.kod, h.mesaj) from h
 
     await run_in_threadpool(kayit.olustur, run_id, kullanici["id"], proje, s.model_dump())
-    motor.baslat(run_id)
+    (gercek_motor if gercek else motor).baslat(run_id)
     return {"runId": run_id}
 
 
@@ -137,8 +148,12 @@ def rapor(run_id: str, kullanici: dict = Depends(aktif_kullanici), db: Session =
 
 @router.get("/{run_id}/dosya")
 def dosya(run_id: str, yol: str, kullanici: dict = Depends(aktif_kullanici), db: Session = Depends(get_db)):
-    _sahibinin(db, run_id, kullanici)
-    kod = dosya_kaynagi(yol)
+    c = _sahibinin(db, run_id, kullanici)
+    if c.rapor and c.rapor.veri.get("motor") == "gercek":
+        # Gerçek motorun raporu: dosya, test edilen projenin klasöründen (yalnızca raporda listelenenler)
+        kod = gercek_motor.dosya_kaynagi(run_id, c.secim, c.rapor.veri, yol)
+    else:
+        kod = dosya_kaynagi(yol)
     if kod is None:
         raise HTTPException(404, "Dosya bulunamadı.")
     return {"yol": yol, "kod": kod}

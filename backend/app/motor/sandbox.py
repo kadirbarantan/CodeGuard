@@ -68,6 +68,12 @@ def _imaj_kontrol(istemci: docker.DockerClient, imaj: str) -> None:
         ) from hata
 
 
+def hazirlik_denetle(imaj: str = IMAJ) -> None:
+    """Docker çalışıyor ve sandbox imajı var mı? Yoksa kullanıcıya gösterilecek mesajla SandboxHatasi.
+    Site test başlatırken bunu çağırır; böylece eksik kurulum test başlamadan söylenir."""
+    _imaj_kontrol(_istemci(), imaj)
+
+
 def _bagla(klasor: Path, hedef: str, salt_okunur: bool = True) -> Mount:
     return Mount(target=hedef, source=str(klasor), type="bind", read_only=salt_okunur)
 

@@ -58,7 +58,7 @@ function BirimKarti({ birim, dosya, onKoddaGoster }) {
             <Network size={12} aria-hidden="true" /> Bağımlılık: <span className="font-mono">{birim.bagimliliklar.join(', ')}</span>
           </li>
         )}
-        <li className="rounded-md border border-border px-2 py-0.5">{birim.testSayisi} test</li>
+        {birim.testSayisi != null && <li className="rounded-md border border-border px-2 py-0.5">{birim.testSayisi} test</li>}
       </ul>
 
       {birim.riskNedeni && (
@@ -165,8 +165,10 @@ export default function KodYorumuTab({ report, onKoddaGoster }) {
 
       <p className="flex gap-2 border-t border-border pt-4 text-xs text-muted">
         <Info size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
-        Dal, hata yolu ve bağımlılıklar Kod Haritası'ndan (tree-sitter) kesin olarak çıkarılır; açıklamalar ve risk gerekçeleri yapay
-        zekâ tarafından yazılır. Planlayıcı ajan testlere yüksek riskli birimlerden başlar.
+        {/* kaynak 'harita': gerçek motorun ilk sürümü; açıklamalar yapay zekâdan değil, kodun belge metinlerinden */}
+        {y.kaynak === 'harita'
+          ? "Dal, hata yolu ve bağımlılıklar Kod Haritası'ndan (tree-sitter) kesin olarak çıkarılır; açıklamalar kodun kendi belge metinlerinden (docstring) alınır. Risk, dal, hata yolu ve dış bağımlılık sayısından hesaplanır."
+          : "Dal, hata yolu ve bağımlılıklar Kod Haritası'ndan (tree-sitter) kesin olarak çıkarılır; açıklamalar ve risk gerekçeleri yapay zekâ tarafından yazılır. Planlayıcı ajan testlere yüksek riskli birimlerden başlar."}
       </p>
     </div>
   )
