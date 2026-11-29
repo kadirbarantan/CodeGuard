@@ -93,9 +93,20 @@ python araclar/ajan_dene.py ornekler/blog-api            # Gemini ile (.env: GEM
 ```
 
 - Gemini anahtarı: Google AI Studio → Get API key. `.env`'e `GEMINI_API_KEY=` satırı olarak yazılır; commit edilmez, kimseyle paylaşılmaz.
-- Ücretsiz katmanda günlük istek sınırı var: bir çalıştırma ~6–15 istek. Varsayılan model günlük kotası geniş olan `gemini-3.5-flash-lite`.
+- Ücretsiz katmanda günlük istek sınırı var: bir çalıştırma ~5–8 istek. Varsayılan model günlük kotası geniş olan `gemini-3.5-flash-lite`.
 - Ücretsiz katmanda gönderilen kod Google ürünlerini geliştirmek için kullanılabilir; yalnızca örnek ya da açık kaynak kodla dene.
 - Çıktılar `ajan-ciktilari/<tarih-saat>-<proje>/` altında: son testler, `sonuc.json`, model çağrılarının günlüğü, istemler ve sandbox'ın ham çıktıları (GitHub'a gönderilmez).
+
+### Siteyi gerçek motorla çalıştırmak (Faz 4 adım 11)
+Varsayılan olarak site sahte motorla çalışır (örnek verilerle). Gerçek ajan için `.env`'e şunu ekle ve uvicorn'u yeniden başlat:
+```
+MOTOR=gercek
+```
+- Gerekenler: Docker Desktop açık, sandbox imajı kurulu (yukarıda), `GEMINI_API_KEY` dolu.
+- Şimdilik yalnızca **Python + Birim testi** (kod yükleme, GitHub ya da "Örnek projeyle dene"). Başka bir dil ya da test türü seçilirse test başlamaz, sitede "Bu seçim henüz desteklenmiyor: …" bildirimi çıkar.
+- Gemini anahtarı olmadan denemek için `AJAN_LLM=sahte`: yalnızca "Örnek projeyle dene" çalışır, yanıtlar `ornekler/sahte-ajan/blog-api` senaryosundan gelir (Docker yine gerekir).
+- Aynı anda tek test çalışır; ikinci test "Sıra" adımıyla bekler.
+- Her çalıştırmanın ajan çıktıları `yuklemeler/<runId>/` altında: `sonuc.json` (ölçüm için), istemler, sandbox çıktıları.
 
 ## Tabloyu değiştirince
 
@@ -145,6 +156,8 @@ app/
 │   ├── rapor.py       rapor (frontend api.js getReport ile aynı)
 │   └── ornek_veri.json  frontend mock'larından üretilir, elle düzenlenmez
 ├── motor/             gerçek test motoru (Faz 3–4)
+│   ├── gercek_motor.py  sitenin "Testi Başlat"ını birim ajanına bağlar (MOTOR=gercek; sahte motorla aynı calistir(run_id))
+│   ├── rapor.py       ajanın sonucunu sitenin rapor biçimine çevirir (Kod Yorumu ve içgörüler Kod Haritası'ndan)
 │   ├── sandbox.py     testleri Docker kapsayıcısında K5 kurallarıyla çalıştırır (Oturum: kurulum bir kez, test her tur)
 │   ├── llm.py         dil modeli katmanı: Gemini, sahte model, dakikalık sınır, yeniden deneme, token tavanı ve günlük
 │   └── birim/         birim ajanı (LangGraph): graf.py düğümler, istemler.py, araclar.py, denetim.py hile denetimi,

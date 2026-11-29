@@ -1,0 +1,241 @@
+"""Birim ajanının sonucunu sitenin rapor biçimine çevirir (belge 27; docs/api-sozlesmesi.md bölüm 2.3).
+
+Biçim frontend/src/mock/report.js ile aynıdır; sahte motorun ürettiği raporun yerini alır.
+Şimdilik yalnızca Python + Birim testi olduğu için arayüz alanları (akislar, sayfalar, etkilesim) boş gelir.
+
+Yapay zekâ kullanılmayan kısımlar (ek istek harcamaz):
+- Kod Yorumu: Kod Haritası'ndan (tree-sitter). Açıklamalar kodun kendi belge metinlerinden (docstring) alınır;
+  dosya ve birim açıklamasını yapay zekânın yazdığı sürüm sonraki adımdadır.
+- İçgörüler: kapsanmayan her satır için Kod Haritası'ndaki dal ve hata yolu bilgisinden üretilen açıklama
+  (ajana her tur verilen geri bildirimin aynısı). İçgörü Ajanı'nın (LLM) yazdığı sürüm sonraki adımdadır.
+- Kalite skoru (mutasyon testi) henüz hesaplanmıyor: `kaliteDurumu: "yok"`.
+"""
+from __future__ import annotations
+
+import ast
+import math
+import re
+
+# Raporda seçimden kopyalanan alanlar (sahte motordaki SECIM_ALANLARI ile aynı, boş olanlar atlanır)
+SECIM_ALANLARI = ("alan", "dil", "tur", "digerMetin", "kaynak")
+ACIKLAMA_EN_FAZLA = 400
+
+
+def _yuzde(deger) -> int | None:
+    """Kapsama yüzdesi tam sayıya aşağı yuvarlanır: %99,6 "%100" görünmesin, sitedeki Türkçe ekler doğru çıksın."""
+    return None if deger is None else int(math.floor(float(deger)))
+
+
+def _belge_metni(belge: str | None) -> str | None:
+    """Docstring'in tek paragraf hâli: satırlar birleşir, madde işaretleri atılır, en fazla 400 karakter."""
+    if not belge:
+        return None
+    satirlar = []
+    for satir in belge.splitlines():
+        satir = satir.strip()
+        if satir[:2] in ("- ", "* ", "• "):
+            satir = satir[2:].strip()
+        if satir:
+            satirlar.append(satir if satir.endswith((".", ":", "!", "?")) else satir + ".")
+    metin = " ".join(satirlar)
+    return metin if len(metin) <= ACIKLAMA_EN_FAZLA else metin[: ACIKLAMA_EN_FAZLA - 1].rstrip() + "…"
+
+
+def _risk_nedeni(birim: dict) -> str | None:
+    if birim.get("risk") in (None, "dusuk"):
+        return None
+    parcalar = []
+    if birim.get("dallar"):
+        parcalar.append(f"{len(birim['dallar'])} dal")
+    if birim.get("hata_yollari"):
+        parcalar.append(f"{len(birim['hata_yollari'])} hata yolu")
+    if birim.get("dis_moduller"):
+        parcalar.append(f"dış modül: {', '.join(birim['dis_moduller'])}")
+    return f"Risk puanı {birim.get('risk_puani', 0)}: {', '.join(parcalar)} (dal + hata yolu + dış modül sayısı, K4)."
+
+
+HTTP_YONTEMLERI = {"get", "post", "put", "patch", "delete"}
+# @router.post("/posts") gibi uç nokta dekoratörü
+UC_DEKORATORU = re.compile(r"^\w+\.(get|post|put|patch|delete)\(\s*[\"']([^\"']+)[\"']")
+
+
+def _adres(dugum: ast.AST) -> str | None:
+    """client.get("/posts?page=2") ya da f"/posts/{pid}" çağrısındaki adres (değişkenler "x" olur, sorgu atılır)."""
+    if isinstance(dugum, ast.Constant) and isinstance(dugum.value, str):
+        metin = dugum.value
+    elif isinstance(dugum, ast.JoinedStr):
+        metin = "".join(p.value if isinstance(p, ast.Constant) else "x" for p in dugum.values)
+    else:
+        return None
+    return metin.split("?")[0] or None
+
+
+def _test_cagrilari(test_dosyalari: list[dict]) -> list[tuple[str, set[str], set[tuple[str, str]]]]:
+    """Her test fonksiyonu için (adı, gövdesinde çağrılan adlar, TestClient istekleri). Birim başına test sayısı için."""
+    testler = []
+    for f in test_dosyalari:
+        try:
+            agac = ast.parse(f["kod"])
+        except SyntaxError:
+            continue
+        for dugum in ast.walk(agac):
+            if isinstance(dugum, (ast.FunctionDef, ast.AsyncFunctionDef)) and dugum.name.startswith("test"):
+                cagrilar, istekler = set(), set()
+                for c in ast.walk(dugum):
+                    if not isinstance(c, ast.Call):
+                        continue
+                    ad = c.func.id if isinstance(c.func, ast.Name) else getattr(c.func, "attr", "")
+                    cagrilar.add(ad)
+                    if ad in HTTP_YONTEMLERI and c.args and (adres := _adres(c.args[0])):
+                        istekler.add((ad, adres))
+                testler.append((dugum.name.lower(), cagrilar, istekler))
+    return testler
+
+
+def _uc_kaliplari(birim: dict) -> list[tuple[str, re.Pattern]]:
+    kaliplar = []
+    for dekorator in birim.get("dekoratorler", []):
+        if m := UC_DEKORATORU.match(dekorator):
+            yol = re.sub(r"\\\{[^}]*\\\}", "[^/]+", re.escape(m.group(2).rstrip("/") or "/"))
+            kaliplar.append((m.group(1), re.compile(f"^{yol}/?$")))
+    return kaliplar
+
+
+def _test_sayisi(birim: dict, testler) -> int | None:
+    """Birimi doğrudan çağıran, uç noktasına TestClient ile istek atan ya da adında birimin adı geçen test sayısı
+    (yaklaşık; sitede yalnızca bilgi). Hiç eşleşme yoksa sayı gösterilmez."""
+    ad, uclar = birim["ad"], _uc_kaliplari(birim)
+    sayi = sum(
+        1 for test_adi, cagrilar, istekler in testler
+        if ad in cagrilar or ad.lower() in test_adi or any(y == yy and k.match(a) for y, k in uclar for yy, a in istekler)
+    )
+    return sayi or None
+
+
+def kod_yorumu(harita: dict, sonuc: dict, proje: str) -> dict:
+    """Kod Yorumu sekmesi (mock/kodYorumu.js biçimi), Kod Haritası'ndan."""
+    birimler = {b["id"]: b for b in harita["birimler"]}
+    testler = _test_cagrilari(sonuc.get("test_dosyalari", []))
+    dosyalar = []
+    for d in harita["dosyalar"]:
+        islevler = [birimler[i] for i in d["birimler"] if i in birimler and birimler[i]["tur"] != "sinif"]
+        if not d["hedef"] or not islevler:
+            continue
+        dosyalar.append({
+            "yol": d["yol"],
+            "ozet": _belge_metni(d.get("belge")) or "Dosyanın belge metni (docstring) yok.",
+            "birimler": [
+                {
+                    "ad": b["tam_ad"],
+                    "tur": b["tur"],
+                    "imza": b["imza"],
+                    "satir": b["satirlar"],
+                    "aciklama": _belge_metni(b.get("belge")) or "Belge metni (docstring) yok; ne yaptığı yalnızca koddan anlaşılıyor.",
+                    "dallar": len(b.get("dallar", [])),
+                    "hataYollari": [h["ozet"] for h in b.get("hata_yollari", [])],
+                    "bagimliliklar": [x.split("::")[-1] for x in b.get("bagimliliklar", [])],
+                    "risk": b.get("risk", "dusuk"),
+                    "riskNedeni": _risk_nedeni(b) if b.get("test_edilebilir", True) else b.get("neden"),
+                    "testSayisi": _test_sayisi(b, testler),
+                }
+                for b in islevler
+            ],
+        })
+    toplam = sum(len(d["birimler"]) for d in dosyalar)
+    sira = ((sonuc.get("plan") or {}).get("order_note") or "").strip()
+    return {
+        # Açıklamaların kaynağı: "harita" = kodun belge metinleri (yapay zekâ değil); site alttaki notu buna göre yazar
+        "kaynak": "harita",
+        "ozet": f"{proje}: {len(dosyalar)} Python dosyasında {toplam} fonksiyon ve metot. Açıklamalar kodun kendi belge "
+                "metinlerinden (docstring) alındı; dal, hata yolu, bağımlılık ve risk Kod Haritası'ndan.",
+        "testSirasi": f"Planlayıcı ajan: {sira}" if sira else "Planlayıcı ajan testlere yüksek riskli birimlerden başladı.",
+        "digerDil": harita.get("diger_dil", []),
+        "dosyalar": dosyalar,
+    }
+
+
+def icgoruler(sonuc: dict) -> dict[str, str]:
+    """Kapsanmayan satırların açıklaması: { "app/posts.py:28": "…" } (Kod sekmesinde satıra tıklanınca görünür)."""
+    tur = sonuc.get("tur_sayisi") or 1
+    sonuc_ = {}
+    for eksik in sonuc.get("kapsanmayanlar", []):
+        dosya = eksik["birim"].split("::")[0]
+        for madde in eksik.get("maddeler", []):
+            satirlar = madde.get("satirlar") or ([madde["satir"]] if madde.get("satir") else [])
+            metin = f"Ajan {tur} turda bu satırı çalıştıran bir test yazamadı. {madde['aciklama']}"
+            for s in satirlar:
+                sonuc_.setdefault(f"{dosya}:{s}", metin)
+    return sonuc_
+
+
+def _dosyalar(harita: dict, sonuc: dict) -> list[dict]:
+    kapsamalar = {d["yol"]: d for d in sonuc.get("dosya_kapsamalari", [])}
+    liste = []
+    for d in harita["dosyalar"]:
+        if not d["hedef"] or not d.get("satir_sayisi"):
+            continue
+        k = kapsamalar.get(d["yol"], {})
+        liste.append({
+            "yol": d["yol"],
+            "satirlar": {
+                "kapsanan": k.get("kapsanan", []),
+                "kapsanmayan": k.get("kapsanmayan", []),
+                "motorBagimli": k.get("motorBagimli", []),
+            },
+        })
+    return liste
+
+
+def birim_raporu(sonuc: dict, harita: dict, secim: dict, *, run_id: str, proje: str, tarih: str) -> dict:
+    """`birim_testi`'nin "tamamlandi" sonucundan sitenin raporu."""
+    kapsama = sonuc.get("kapsama") or {}
+    testler = sonuc.get("testler") or {}
+    s = {k: secim[k] for k in SECIM_ALANLARI if secim.get(k) not in (None, "")}
+    return {
+        **s,
+        "proje": proje,
+        "runId": run_id,
+        "tarih": tarih,
+        "turSayisi": sonuc.get("tur_sayisi"),
+        "ilkCoverage": _yuzde(sonuc.get("ilk_kapsama")),
+        "ilkEtkilesim": None,
+        "coverage": {
+            "testEdilebilir": _yuzde(kapsama.get("testEdilebilir")) or 0,
+            "toplam": _yuzde(kapsama.get("toplam")) or 0,
+            "dal": _yuzde(kapsama.get("dal")),
+        },
+        "etkilesim": {"kapsanan": 0, "toplam": 0},
+        "testSayisi": {"birim": testler.get("toplam", 0), "arayuz": 0},
+        "kaliteSkoru": None,
+        "kaliteDurumu": "yok",
+        "dosyalar": _dosyalar(harita, sonuc),
+        "icgoruler": icgoruler(sonuc),
+        "akislar": [],
+        "sayfalar": [],
+        "olasiHatalar": [
+            {
+                "tur": "birim",
+                "baslik": oh.get("baslik") or "Olası hata",
+                "konum": f"{oh['dosya']}:{oh['satir']}" if oh.get("dosya") and oh.get("satir") else oh.get("birim", ""),
+                "dosya": oh.get("dosya"),
+                "satir": oh.get("satir"),
+                "gerekce": oh.get("gerekce", ""),
+                "test": oh.get("test"),
+            }
+            for oh in sonuc.get("olasi_hatalar", [])
+        ],
+        "testDosyalari": sonuc.get("test_dosyalari", []),
+        "kodYorumu": kod_yorumu(harita, sonuc, proje),
+        # Sitede henüz gösterilmeyen ama raporda duran bilgiler (belge 27: sonraki arayüz işi)
+        "motor": "gercek",
+        "model": sonuc.get("model"),
+        "bitisNedeni": sonuc.get("bitis_nedeni"),
+        # Son turda hâlâ kalan, Olası Hata olarak işaretlenmediği için çıkarılan testler: gizli bir hatayı gösterebilir
+        "incelenecekTestler": sonuc.get("cikarilan_kalan_testler", []),
+        "duzeltilenTestler": sonuc.get("duzeltilen_testler", []),
+    }
+
+
+def gecmis_ozeti(rapor: dict) -> dict:
+    """Geçmiş Testlerim listesindeki skorlar (sahte motordaki gecmis_ozeti ile aynı biçim)."""
+    return {"coverage": (rapor.get("coverage") or {}).get("testEdilebilir"), "uxSkor": None, "erisimSkor": None}

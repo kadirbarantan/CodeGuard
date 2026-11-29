@@ -100,13 +100,38 @@ class Baglam:
 
 # ── Yardımcılar ──────────────────────────────────────────────────────────
 
+def _modul_yolu(modul: str) -> list[str]:
+    """"kutuphane.ceza" ya da "kutuphane/ceza" → olası dosya yolları (model birimi modül adıyla da yazabiliyor)."""
+    modul = modul.strip().replace("\\", "/")
+    if modul.endswith(".py"):
+        return [modul]
+    yol = modul.replace(".", "/") if "/" not in modul else modul
+    return [yol + ".py", yol + "/__init__.py"]
+
+
 def _birim_bul(b: Baglam, metin: str) -> dict | None:
+    """Modelin yazdığı birim kimliğini haritadaki birime çevirir. Kabul edilen biçimler:
+    app/posts.py::create_post · app.posts::create_post · app.posts.create_post · create_post · Post.ozet"""
     metin = (metin or "").strip()
     birimler = b.birimler
     if metin in birimler:
         return birimler[metin]
     adaylar = [x for x in birimler.values() if x["tam_ad"] == metin or x["ad"] == metin or x["id"].endswith("::" + metin)]
-    return adaylar[0] if len(adaylar) == 1 else None
+    if len(adaylar) == 1:
+        return adaylar[0]
+    # Modül adıyla yazılmış: "kutuphane.ceza::gecikme_cezasi" ya da "kutuphane.ceza.gecikme_cezasi"
+    bolumler = [metin.split("::", 1)] if "::" in metin else [metin.rsplit(".", i) for i in (1, 2) if metin.count(".") >= i]
+    for parca in bolumler:
+        modul, ad = (parca[0], parca[1]) if len(parca) == 2 else (parca[0], ".".join(parca[1:]))
+        for yol in _modul_yolu(modul):
+            if f"{yol}::{ad}" in birimler:
+                return birimler[f"{yol}::{ad}"]
+    if "::" in metin:  # dosya yanlış ama ad tek: yalnızca adla
+        ad = metin.split("::", 1)[1]
+        adaylar = [x for x in birimler.values() if x["tam_ad"] == ad or x["ad"] == ad]
+        if len(adaylar) == 1:
+            return adaylar[0]
+    return None
 
 
 def _test_bul(metin: str, dosyalar: dict[str, str]) -> str | None:

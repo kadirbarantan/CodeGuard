@@ -10,9 +10,11 @@ export default function SummaryCards({ report, onHatalar }) {
   // Kalite skoru sonradan gelir (mutasyon testi); bileşen kalkarsa yok say
   // Kalite skoru kaynak kod üzerinde mutasyon testiyle ölçülür; URL ile testte yoktur
   const kaliteVar = report.kaynak !== 'url'
+  // Gerçek motor mutasyon testini henüz yapmıyor (kaliteDurumu: 'yok'); o zaman beklenmez
+  const kaliteYok = report.kaliteDurumu === 'yok'
 
   useEffect(() => {
-    if (!kaliteVar || report.kaliteSkoru != null) return
+    if (!kaliteVar || kaliteYok || report.kaliteSkoru != null) return
     let iptal = false
     getQualityScore(report.runId).then((s) => {
       if (!iptal) setKalite(s.kaliteSkoru)
@@ -20,7 +22,7 @@ export default function SummaryCards({ report, onHatalar }) {
     return () => {
       iptal = true
     }
-  }, [report.runId, report.kaliteSkoru, kaliteVar])
+  }, [report.runId, report.kaliteSkoru, kaliteVar, kaliteYok])
 
   const toplamTest = report.testSayisi.birim + report.testSayisi.arayuz
   // Özet kutusunun içindeki ölçüm alanları: çerçevesiz, hafif renkli zemin (kart içinde kart olmasın)
@@ -41,7 +43,11 @@ export default function SummaryCards({ report, onHatalar }) {
         <p className={etiket}>Üretilen test</p>
         <p className="mt-1 text-2xl font-semibold text-text">{toplamTest}</p>
         <p className="text-xs text-muted">
-          {kaliteVar ? `${report.testSayisi.birim} birim, ${report.testSayisi.arayuz} arayüz` : `${report.testSayisi.arayuz} arayüz`}
+          {!kaliteVar
+            ? `${report.testSayisi.arayuz} arayüz`
+            : arayuzVar(report.tur)
+              ? `${report.testSayisi.birim} birim, ${report.testSayisi.arayuz} arayüz`
+              : `${report.testSayisi.birim} birim`}
         </p>
         <p className="mt-0.5 text-xs">
           <SonucOzeti toplam={testToplami(report.testDosyalari)} />
@@ -61,7 +67,12 @@ export default function SummaryCards({ report, onHatalar }) {
       {kaliteVar && (
       <div className={kutu}>
         <p className={etiket}>Kalite skoru</p>
-        {kalite == null ? (
+        {kaliteYok ? (
+          <>
+            <p className="mt-1 text-lg font-medium text-text-2">Henüz yok</p>
+            <p className="text-xs text-muted">Mutasyon testi sonraki sürümde</p>
+          </>
+        ) : kalite == null ? (
           <p className="mt-1 text-lg font-medium text-ai-text">Hesaplanıyor…</p>
         ) : (
           <p className="mt-1 text-2xl font-semibold text-text">%{kalite}</p>

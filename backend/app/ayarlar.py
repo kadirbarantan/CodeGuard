@@ -36,6 +36,16 @@ YUKLEME_KLASORU = Path(os.getenv("YUKLEME_KLASORU") or Path(__file__).resolve().
 # Sahte motor (geçici): canlı akışta iki adım arası bekleme, saniye. Testlerde 0 yapılabilir.
 SAHTE_MOTOR_ADIM_SN = float(os.getenv("SAHTE_MOTOR_ADIM_SN") or "1.3")
 
+# Siteden başlatılan testleri hangi motor çalıştırır (belge 27):
+#   sahte  : örnek verilerle akışı ve raporu taklit eder; Docker ve Gemini gerekmez (varsayılan)
+#   gercek : birim test ajanı (app/motor); Docker Desktop ve sandbox imajı gerekir. Şimdilik yalnızca Python + Birim.
+MOTOR = (os.getenv("MOTOR") or "sahte").strip().lower()
+# Gerçek motorun dil modeli: gemini (GEMINI_API_KEY gerekir) | sahte (anahtarsız; yalnızca örnek projeyle,
+# ornekler/sahte-ajan/<proje> senaryosundaki önceden yazılmış yanıtlarla)
+AJAN_LLM = (os.getenv("AJAN_LLM") or "gemini").strip().lower()
+# Sandbox'ta bağımlılık kurulumunun ağı. Normalde boş bırakılır (bridge); yalnızca bulut testinde "host" gerekti.
+SANDBOX_KURULUM_AGI = (os.getenv("SANDBOX_KURULUM_AGI") or "bridge").strip()
+
 # E-posta gönderimi (şifre sıfırlama). SMTP_SUNUCU boşsa e-posta gönderilmez, bağlantı uvicorn penceresine yazılır
 # (yerelde denemek için). Ayrıntı: docs/sifre-sifirlama.md
 SMTP_SUNUCU = os.getenv("SMTP_SUNUCU", "").strip()

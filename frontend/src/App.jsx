@@ -332,7 +332,7 @@ export default function App() {
               }
               govde="space-y-5 p-4 sm:p-6"
             >
-              <PlanIlerleme config={config} adet={events.length} toplam={toplamOlay} />
+              <PlanIlerleme config={config} adet={events.length} toplam={toplamOlay} ilerleme={events.at(-1)?.ilerleme} />
               <LiveStats config={config} metrics={events.length ? events[events.length - 1].metrics : null} />
               <AgentTimeline events={events} />
             </VurguKart>

@@ -2,12 +2,12 @@
 
 Frontend'in `frontend/src/services/api.js` dosyasındaki her fonksiyonun backend'de hangi uca karşılık geldiğini ve verilerin biçimini tanımlar. Mock veriler bu biçimin örnekleridir. Backend aynı alanları aynı adlarla döndürür, böylece arayüz değişmez.
 
-- **Durum:** ✅ backend'de hazır · ⏳ sıradaki adımlarda yazılacak (son güncelleme: 28.11.2026)
+- **Durum:** ✅ backend'de hazır · ⏳ sıradaki adımlarda yazılacak (son güncelleme: 29.11.2026)
 - **Adres:** yerelde `http://localhost:8000`. Frontend bu adresi `VITE_API_URL`'den okur; tanımlı değilse mock çalışır.
 - **Biçim:** istek ve yanıtlar JSON. Alan adları frontend'deki gibi (`runId`, `profilTamam`, `maxRounds` …).
 - **Giriş gereken uçlar:** `Authorization: Bearer <token>` başlığı. Token, kayıt ya da girişte döner (CodeGuard JWT, 7 gün).
 - **Hata:** `{ "detail": "Kullanıcıya gösterilebilecek Türkçe mesaj" }`.
-  - Durum kodları: 400 geçersiz istek, 401 giriş gerekli / hatalı, 404 bulunamadı (başkasının çalıştırması da 404), 409 çakışma, 413 yükleme çok büyük.
+  - Durum kodları: 400 geçersiz istek, 401 giriş gerekli / hatalı, 404 bulunamadı (başkasının çalıştırması da 404), 409 çakışma, 413 yükleme çok büyük, 503 sunucu kurulumu eksik (ör. Docker kapalı).
   - 422 alan doğrulama hatasıdır; `detail` bir liste olur. Frontend formları aynı kuralları zaten kendisi denetlediği için normalde görülmez.
 - Her kullanıcı yalnızca kendi çalıştırmalarını görür.
 
@@ -59,7 +59,9 @@ Frontend'in `frontend/src/services/api.js` dosyasındaki her fonksiyonun backend
 | `getQualityScore(runId)` | `GET /runs/{runId}/kalite` → `{ kaliteSkoru }` (hesaplanıyorsa `null`, frontend birkaç saniyede bir tekrar sorar) | ✅ |
 | `getHistory()` | `GET /runs` → geçmiş listesi (en yeni ilk, en fazla 50) | ✅ |
 
-> **Şimdilik sahte motor (25.11.2026):** uçlar gerçek; yükleme, kayıt, canlı akış, durdurma ve geçmiş gerçekten çalışır. Ama adımlar ve rapor, gerçek test ajanı yazılana kadar sitenin mock verileriyle üretilir (`backend/app/sahte_motor`). Gerçek motor geldiğinde bu bölümdeki biçimler değişmez.
+> **Motor seçimi (29.11.2026):** testi hangi motorun çalıştıracağı `backend/.env`'deki `MOTOR` ile seçilir. Biçimler ikisinde de aynıdır.
+> - `MOTOR=sahte` (varsayılan): adımlar ve rapor sitenin mock verileriyle üretilir (`backend/app/sahte_motor`). Docker ve Gemini gerekmez.
+> - `MOTOR=gercek`: birim test ajanı (`backend/app/motor/gercek_motor.py`). **Şimdilik yalnızca Python + Birim testi**; diğer seçimler test başlamadan 400 döner (bölüm 2.1). Aynı anda tek test çalışır, sonrakiler sırada bekler.
 
 ### 2.1 `POST /runs`: başlat
 `multipart/form-data`, iki alan:
@@ -84,6 +86,9 @@ Frontend'in `frontend/src/services/api.js` dosyasındaki her fonksiyonun backend
   - Bütün dosyalar tek bir üst klasördeyse (`blog-api/...`) proje adı o klasörün adı olur; zipte üst klasör yoksa zip'in adı.
   - **Güvenlik:** `../`, mutlak yol ve sürücü harfi içeren yollar 400 ile reddedilir; zipteki sembolik bağlantılar atlanır; şifreli zip kabul edilmez. Dosyalar yalnızca çalıştırmanın kendi klasörüne (`backend/yuklemeler/<runId>/kaynak`) yazılır.
 - `kaynak = github` için `secim` içinde ek alan: `github: { repo, dal, commit, secilenler: [yol…] }` ve `dosyalar` gönderilmez (bölüm 3). ✅
+- **Gerçek motorda (`MOTOR=gercek`) ek hatalar** (dosyalar kaydedilmeden, test başlamadan):
+  - 400 `"Bu seçim henüz desteklenmiyor: …"`: URL ile test, Python dışı dil ya da Birim dışında bir test türü seçildiyse. Mesaj neyin kaldırılacağını söyler; frontend `detail`'i bildirim olarak gösterir.
+  - 503: sunucu kurulumu eksikse (Docker Desktop kapalı, sandbox imajı yok, `GEMINI_API_KEY` boş; `AJAN_LLM=sahte` iken örnek proje dışında bir proje).
 
 ### 2.2 `WS /runs/{runId}/olaylar`: canlı akış
 - Tarayıcı WebSocket'e başlık ekleyemediği için bağlandıktan sonraki **ilk mesaj** `{ "token": "…" }` olur (10 sn içinde).
@@ -103,6 +108,7 @@ Frontend'in `frontend/src/services/api.js` dosyasındaki her fonksiyonun backend
   - `grup` yalnızca birden fazla test grubu seçiliyse gelir: `Birim + Arayüz | Kullanılabilirlik | Erişilebilirlik | Ortak`.
   - `metrics` birikimlidir (son olaydaki değer geçerlidir). Kullanılabilirlikte `{ ux, desen, renk, bulgu }`, erişilebilirlikte `{ uyum, lighthouse, ihlal, kritik }`.
   - Yalnızca denetim seçildiyse `round` ve `maxRounds` 1 olur.
+  - **Gerçek motorda** her adımda ek alan `ilerleme` (0–1) gelir; sitedeki plan çubuğu bunu kullanır (sahte motorda yoktur, plan olay sayısından kestirilir). Ajan adları: `Planlayıcı Ajan`, `Test Yazıcı Ajan`, `Doğrulayıcı · Standardizasyon Katmanı`, son adım `Raporlayıcı`; başka test çalışıyorsa ilk adım `Sıra` (bekliyor).
 - **Bitiş:** `{ "type": "done", "runId": "…" }`. Ardından frontend raporu ister.
 - **Durduruldu:** `{ "type": "durduruldu" }` (Durdur'a basıldıktan sonra bağlantı açıksa).
 - **Kurulum / başlatma hatası (K5):** `{ "type": "hata", "durum": "kurulumHatasi", "mesaj": "requirements.txt kurulamadı: …" }`.
@@ -116,6 +122,15 @@ Biçim mock dosyalarıyla birebir aynı. Alanların tam listesi oradadır:
 - **Kullanılabilirlik:** `mock/uxReport.js`. **Erişilebilirlik:** `mock/erisimReport.js`.
 - **Birden fazla grup seçildiyse** (K22): `{ ...seçim, runId, tur: [...], turSayisi, parcalar: [{ id: "kod" | "ux" | "erisim", ad, rapor }] }`. Tek grup seçildiyse doğrudan o grubun raporu döner.
 - **URL ile testte** kaynak kod yoktur: `coverage: null`, `dosyalar: []`, birim sonuçları yok.
+- **Gerçek motorun raporu** (29.11; şimdilik yalnızca Python + Birim, tek grup):
+  - `coverage { testEdilebilir, toplam, dal }` tam sayıdır (aşağı yuvarlanır). `etkilesim: { kapsanan: 0, toplam: 0 }`, `akislar: []`, `sayfalar: []`.
+  - `olasiHatalar[]`: `{ tur: "birim", baslik, konum: "dosya:satır", dosya, satir, gerekce, test }`.
+  - `testDosyalari[]`: ajanın yazdığı test dosyaları (`kod` dahil), sonuçlar son 3 çalıştırmadan.
+  - `kodYorumu`: Kod Haritası'ndan; `kaynak: "harita"` (açıklamalar kodun belge metinlerinden, yapay zekâdan değil). Birimde `testSayisi` kestirilemezse `null`.
+  - `icgoruler`: kapsanmayan satırların açıklaması, Kod Haritası'ndaki dal ve hata yolu bilgisinden (İçgörü Ajanı henüz yok).
+  - `kaliteSkoru: null`, `kaliteDurumu: "yok"`: mutasyon testi henüz yok; frontend "Henüz yok" gösterir ve kalite ucunu sormaz.
+  - Ek alanlar (sitede henüz gösterilmiyor): `motor: "gercek"`, `model`, `bitisNedeni`, `incelenecekTestler` (son turda hâlâ kalan ama Olası Hata olarak işaretlenmediği için çıkarılan testler, `{ test, mesaj }`), `duzeltilenTestler`.
+  - `GET /runs/{id}/dosya`: test edilen projenin kendi dosyası; yalnızca rapordaki `dosyalar`'da listelenen yollar verilir.
 
 ### 2.4 Geçmiş: `GET /runs`
 `mock/history.js` ile aynı biçimde bir liste:
