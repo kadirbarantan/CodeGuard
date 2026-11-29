@@ -25,8 +25,10 @@ from app.analiz.kod_haritasi import HaritaHatasi, harita_cikar
 from app.calistirma import kayit
 from app.motor import sandbox
 from app.motor.birim import birim_testi
-from app.motor.birim.sahte_senaryo import senaryo_yukle
-from app.motor.llm import GeminiSaglayici, LLMIstemcisi, SahteSaglayici
+from app.motor.birim.sahte_senaryo import arac_yanitlari_yukle, senaryo_yukle
+from app.motor.icgoru import AJAN as ICGORU_AJANI
+from app.motor.icgoru import icgoru_yaz
+from app.motor.llm import Durduruldu, GeminiSaglayici, LLMIstemcisi, SahteSaglayici
 from app.motor.rapor import birim_raporu, gecmis_ozeti
 
 log = logging.getLogger("codeguard.gercek_motor")
@@ -38,6 +40,8 @@ SAHTE_SENARYOLAR = ORNEKLER / "sahte-ajan"
 DIL_ADLARI = {"csharp": "C#", "js": "JavaScript / TypeScript", "php": "PHP", "python": "Python"}
 TUR_ADLARI = {"birim": "Birim", "arayuz": "Arayüz", "kullanilabilirlik": "Kullanılabilirlik", "erisilebilirlik": "Erişilebilirlik"}
 DESTEKLENMIYOR = "Bu seçim henüz desteklenmiyor"
+# Docker denetiminin en uzun süresi: POST /runs sitenin 30 sn'lik bekleme sınırından önce yanıt versin
+HAZIRLIK_SURE_SN = 20
 
 _gorevler: set[asyncio.Task] = set()
 # Aynı anda tek gerçek test (sandbox kapsayıcıları ve Gemini'nin dakikalık sınırı paylaşılmasın)
@@ -70,11 +74,31 @@ def hazirlik_eksigi(secim) -> str | None:
                     "\"Örnek projeyle dene\" çalışır.")
     elif not ayarlar.GEMINI_API_KEY:
         return "Gerçek test motoru için sunucuda Gemini anahtarı ayarlı değil (backend/.env: GEMINI_API_KEY)."
-    try:
-        sandbox.hazirlik_denetle()
-    except sandbox.SandboxHatasi as hata:
-        return str(hata)
-    return None
+    return docker_hazirligi()
+
+
+def docker_hazirligi(sure_sn: float = HAZIRLIK_SURE_SN) -> str | None:
+    """sandbox.hazirlik_denetle'yi en fazla sure_sn bekler; sorun varsa kullanıcıya gösterilecek mesaj.
+    Docker Desktop uyanıyor ya da takılmışsa istek sitede sessizce zaman aşımına düşmesin, 503 ile söylensin.
+    Süre dolarsa denetim arka planda (daemon iş parçacığında) kendi kendine biter."""
+    sonuc: list[str | None] = []
+
+    def denetle():
+        try:
+            sandbox.hazirlik_denetle()
+            sonuc.append(None)
+        except sandbox.SandboxHatasi as hata:
+            sonuc.append(str(hata))
+        except Exception as hata:  # noqa: BLE001 — hazirlik_denetle yalnızca SandboxHatasi fırlatmalı; yine de
+            sonuc.append(f"Docker denetlenemedi ({type(hata).__name__}). Docker Desktop açık mı?")
+
+    is_parcacigi = threading.Thread(target=denetle, name="docker-hazirlik", daemon=True)
+    is_parcacigi.start()
+    is_parcacigi.join(sure_sn)
+    if not sonuc:
+        return (f"Docker {sure_sn:g} saniyede yanıt vermedi. Docker Desktop'ın açık olduğunu ve "
+                "'Engine running' yazdığını kontrol edip yeniden dene.")
+    return sonuc[0]
 
 
 def kaynak_klasoru(run_id: str, secim: dict) -> Path:
@@ -128,6 +152,9 @@ class _Ilerleme:
         if ajan == "Raporlayıcı":  # son adım
             self.deger = 1.0
             return self.deger
+        if ajan == ICGORU_AJANI:
+            self.deger = max(self.deger, 0.97)
+            return self.deger
         if ajan.startswith("Planlayıcı"):
             yeni = 0.08 if (olay.get("kind") or "").startswith("Analiz") else 0.2
         elif ajan.startswith("Test Yazıcı"):
@@ -173,7 +200,8 @@ async def _is_parcaciginda(ad: str, fn, *args, **kwargs):
 
 def _llm_istemcisi(secim: dict, durdu: _DurduMu, klasor: Path) -> LLMIstemcisi:
     if ayarlar.AJAN_LLM == "sahte":
-        saglayici = SahteSaglayici(senaryo_yukle(SAHTE_SENARYOLAR / secim["ornek"]))
+        klasor_ = SAHTE_SENARYOLAR / secim["ornek"]
+        saglayici = SahteSaglayici(senaryo_yukle(klasor_), arac_yanitlari_yukle(klasor_))
         return LLMIstemcisi(saglayici, dakika_istek=0, token_tavani=ayarlar.AJAN_TOKEN_TAVANI, durdu_mu=durdu,
                             ayrintili_klasor=klasor / "istemler")
     saglayici = GeminiSaglayici(ayarlar.GEMINI_MODEL, ayarlar.GEMINI_API_KEY, dusunme=ayarlar.GEMINI_DUSUNME)
@@ -209,24 +237,39 @@ def _calistir_senkron(run_id: str, b: dict, sira, ilerleme: _Ilerleme) -> dict:
     if not any(x["tur"] != "sinif" and x.get("hedef") and x.get("test_edilebilir") for x in harita["birimler"]):
         return {"durum": "hata", "hata": "Projede test edilebilir bir Python fonksiyonu ya da metodu bulunamadı."}
 
+    llm = _llm_istemcisi(secim, durdu, klasor)
     sonuc = birim_testi(
-        kaynak, llm=_llm_istemcisi(secim, durdu, klasor), calisma=klasor / "calisma", secim=secim,
+        kaynak, llm=llm, calisma=klasor / "calisma", secim=secim,
         hedefler=hedefler, bildir=bildir, durdu_mu=durdu, en_fazla_tur=ayarlar.AJAN_EN_FAZLA_TUR,
         kurulum_agi=ayarlar.SANDBOX_KURULUM_AGI,
     )
-    # Ölçüm (K7) ve hata ayıklama için çalıştırmanın klasörüne (yuklemeler/, GitHub'a gitmez)
-    (klasor / "sonuc.json").write_text(json.dumps(sonuc, ensure_ascii=False, indent=2), encoding="utf-8")
     if sonuc["durum"] == "tamamlandi":
-        sonuc["_rapor"] = birim_raporu(sonuc, harita, secim, run_id=run_id, proje=b["proje"], tarih=b["tarih"])
         son = sonuc["olaylar"][-1] if sonuc.get("olaylar") else {}
-        t = sonuc["testler"]
-        bildir({
-            "type": "agent_step", "agent": "Raporlayıcı", "kind": "Analiz",
-            "message": f"Rapor hazır: {t['toplam']} test, {t['olasi_hata']} olası hata. "
-                       "Kapsanmayan satırlar Kod Haritası'yla açıklandı.",
-            "round": son.get("round", sonuc.get("tur_sayisi") or 1), "maxRounds": son.get("maxRounds", ayarlar.AJAN_EN_FAZLA_TUR),
-            "metrics": son.get("metrics", {}),
-        })
+        adim = {"type": "agent_step", "round": son.get("round", sonuc.get("tur_sayisi") or 1),
+                "maxRounds": son.get("maxRounds", ayarlar.AJAN_EN_FAZLA_TUR), "metrics": son.get("metrics", {})}
+        # İçgörü Ajanı: tek istekle Kod Yorumu ve içgörüler. Başarısız olursa rapor Kod Haritası'ndaki içerikle kalır.
+        yorum, mesaj = None, None
+        try:
+            yorum = icgoru_yaz(llm, kaynak, harita, sonuc, b["proje"])
+            mesaj = (f"Kod yorumlandı: {len(yorum['birimler'])} birim, {len(yorum['dosyalar'])} dosya; testlerin ulaşamadığı "
+                     f"{len(set(yorum['icgoruler'].values()))} yer açıklandı."
+                     if yorum else "Kod Yorumu alınamadı; Kod Haritası'ndaki bilgiler kullanıldı.")
+        except Durduruldu:
+            sonuc["durum"] = "durduruldu"
+        except Exception as hata:  # noqa: BLE001 (yorum alınamasa da test sonucu rapora geçer)
+            log.warning("İçgörü Ajanı başarısız (run %s): %s", run_id, hata)
+            mesaj = f"Kod Yorumu alınamadı ({str(hata)[:120]}); Kod Haritası'ndaki bilgiler kullanıldı."
+        sonuc["icgoru"] = yorum
+        sonuc["token"], sonuc["llm_cagrilari"] = llm.ozet(), list(llm.kayitlar)
+        if sonuc["durum"] == "tamamlandi":
+            bildir({**adim, "agent": ICGORU_AJANI, "kind": "LLM", "message": mesaj})
+            sonuc["_rapor"] = birim_raporu(sonuc, harita, secim, run_id=run_id, proje=b["proje"], tarih=b["tarih"], yorum=yorum)
+            t = sonuc["testler"]
+            bildir({**adim, "agent": "Raporlayıcı", "kind": "Analiz",
+                    "message": f"Rapor hazır: {t['toplam']} test, {t['olasi_hata']} olası hata."})
+    # Ölçüm (K7) ve hata ayıklama için çalıştırmanın klasörüne (yuklemeler/, GitHub'a gitmez)
+    (klasor / "sonuc.json").write_text(json.dumps({k: v for k, v in sonuc.items() if k != "_rapor"}, ensure_ascii=False, indent=2),
+                                       encoding="utf-8")
     return sonuc
 
 

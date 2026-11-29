@@ -405,8 +405,10 @@ class SahteSaglayici:
 
     model = "sahte"
 
-    def __init__(self, yanitlar: list[Yanit | Callable[..., Yanit]]):
+    def __init__(self, yanitlar: list[Yanit | Callable[..., Yanit]], arac_yanitlari: dict[str, Yanit] | None = None):
         self.yanitlar = list(yanitlar)
+        # Belirli bir araç zorunlu istendiğinde sıradan bağımsız verilecek yanıtlar (ör. İçgörü Ajanı'nın save_commentary'si)
+        self.arac_yanitlari = dict(arac_yanitlari or {})
         self.istekler: list[dict] = []
 
     def kullanici_icerigi(self, metin: str) -> dict:
@@ -417,7 +419,10 @@ class SahteSaglayici:
 
     def uret(self, *, sistem: str, gecmis: list, araclar: list[Arac], zorunlu: list[str] | None, en_fazla_cikis: int) -> Yanit:
         self.istekler.append({"sistem": sistem, "gecmis": list(gecmis), "araclar": [a.ad for a in araclar], "zorunlu": zorunlu})
-        if self.yanitlar:
+        arac = next((ad for ad in (zorunlu or []) if ad in self.arac_yanitlari), None)
+        if arac:
+            yanit = self.arac_yanitlari.pop(arac)
+        elif self.yanitlar:
             yanit = self.yanitlar.pop(0)
             if callable(yanit):
                 yanit = yanit(sistem=sistem, gecmis=gecmis, araclar=araclar)

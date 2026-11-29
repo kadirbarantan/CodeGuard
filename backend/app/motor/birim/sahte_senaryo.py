@@ -37,3 +37,11 @@ def senaryo_yukle(klasor: Path | str) -> list[Yanit]:
             arguman["notes"] = (alt / "notlar.txt").read_text(encoding="utf-8").strip()
         yanitlar.append(Yanit(arac_cagrilari=[AracCagrisi("write_tests", arguman)]))
     return yanitlar
+
+
+def arac_yanitlari_yukle(klasor: Path | str) -> dict[str, Yanit]:
+    """Sıradan bağımsız, araca özel yanıtlar: icgoru.json → İçgörü Ajanı'nın save_commentary çağrısı (belge 28)."""
+    icgoru = Path(klasor) / "icgoru.json"
+    if not icgoru.is_file():
+        return {}
+    return {"save_commentary": Yanit(arac_cagrilari=[AracCagrisi("save_commentary", json.loads(icgoru.read_text(encoding="utf-8")))])}

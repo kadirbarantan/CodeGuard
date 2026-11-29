@@ -67,6 +67,14 @@ def _ortak_kok(yollar: list[tuple[str, ...]]) -> str | None:
     return next(iter(ilkler)) if len(ilkler) == 1 and all(len(y) > 1 for y in yollar) else None
 
 
+def _kirpilacak_mi(kok: str | None, yollar: list[tuple[str, ...]]) -> bool:
+    """Ortak üst klasör atılır mı? Proje klasörü seçildiyse (blog-api/) atılır: dosyalar kaynak/app/… olur.
+    Seçilen klasörün kendisi bir Python paketiyse (kutuphane/__init__.py) korunur: kaynak/kutuphane/… .
+    Atılsa paketin adı kaybolur; paket içi import'lar (from .ceza import …, from kutuphane import …)
+    kırılır ve testler hiç toplanamaz."""
+    return kok is not None and (kok, "__init__.py") not in set(yollar)
+
+
 def kaydet(dosyalar: list[tuple[str, BinaryIO]], hedef: Path) -> str:
     """dosyalar: [(dosya adı ya da göreli yol, okunabilir dosya)]. Proje adını döner.
     Hata olursa hedef klasör silinir ve YuklemeHatasi fırlatılır."""
@@ -89,10 +97,12 @@ def _dosyalari_yaz(dosyalar, hedef: Path) -> str:
             gecerli.append((yol, kaynak))
     if not gecerli:
         raise YuklemeHatasi("Yüklenecek dosya bulunamadı.")
-    kok = _ortak_kok([y for y, _ in gecerli])
+    yollar = [y for y, _ in gecerli]
+    kok = _ortak_kok(yollar)
+    kirp = _kirpilacak_mi(kok, yollar)
     sayac = Sayac()
     for yol, kaynak in gecerli:
-        sayac.kopyala(kaynak, hedef.joinpath(*(yol[1:] if kok else yol)))
+        sayac.kopyala(kaynak, hedef.joinpath(*(yol[1:] if kirp else yol)))
     return kok or (gecerli[0][0][0] if len(gecerli) == 1 else "proje")
 
 
@@ -123,9 +133,11 @@ def _zip_ac(ad: str, kaynak: BinaryIO, hedef: Path) -> str:
             raise YuklemeHatasi("Zip içinde yüklenecek dosya bulunamadı.")
         if len(uyeler) > MAX_DOSYA:
             raise YuklemeHatasi(SINIR_MESAJI, 413)
-        kok = _ortak_kok([y for y, _ in uyeler])
+        yollar = [y for y, _ in uyeler]
+        kok = _ortak_kok(yollar)
+        kirp = _kirpilacak_mi(kok, yollar)
         sayac = Sayac()
         for yol, bilgi in uyeler:
             with zf.open(bilgi) as icerik:
-                sayac.kopyala(icerik, hedef.joinpath(*(yol[1:] if kok else yol)))
+                sayac.kopyala(icerik, hedef.joinpath(*(yol[1:] if kirp else yol)))
     return kok or PurePosixPath(guvenli_yol(ad)[-1]).stem

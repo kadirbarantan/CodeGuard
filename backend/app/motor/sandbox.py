@@ -70,8 +70,22 @@ def _imaj_kontrol(istemci: docker.DockerClient, imaj: str) -> None:
 
 def hazirlik_denetle(imaj: str = IMAJ) -> None:
     """Docker çalışıyor ve sandbox imajı var mı? Yoksa kullanıcıya gösterilecek mesajla SandboxHatasi.
-    Site test başlatırken bunu çağırır; böylece eksik kurulum test başlamadan söylenir."""
-    _imaj_kontrol(_istemci(), imaj)
+    Site test başlatırken bunu çağırır; böylece eksik kurulum test başlamadan söylenir.
+    Docker'ın beklenmedik hataları da (Windows'ta named pipe hataları gibi DockerException olmayanlar)
+    SandboxHatasi'na çevrilir: yakalanmasa POST /runs 500 döner ve site gerçek nedeni gösteremez."""
+    istemci = None
+    try:
+        istemci = _istemci()
+        _imaj_kontrol(istemci, imaj)
+    except SandboxHatasi:
+        raise
+    except Exception as hata:  # noqa: BLE001
+        raise SandboxHatasi(
+            f"Docker yanıt vermedi ({type(hata).__name__}). Docker Desktop açık ve 'Engine running' durumunda mı?"
+        ) from hata
+    finally:
+        if istemci is not None:
+            istemci.close()  # her denetimde açılan bağlantı kapansın (Windows'ta named pipe tutulmasın)
 
 
 def _bagla(klasor: Path, hedef: str, salt_okunur: bool = True) -> Mount:

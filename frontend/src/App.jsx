@@ -68,6 +68,10 @@ export default function App() {
   // Sağ altta kısa bildirim (hata mesajları vb.)
   const [bildirim, setBildirim] = useState('')
   const bildirimKapat = useCallback(() => setBildirim(''), [])
+  // Testi Başlat: istek sürerken buton "Başlatılıyor…" der; başlatma ya da test hatası butonun altında kalır
+  // (sağ alttaki 6 sn'lik bildirim kolay kaçıyordu, butona basınca bir şey olmuyor gibi görünüyordu)
+  const [baslatiliyor, setBaslatiliyor] = useState(false)
+  const [baslatmaHatasi, setBaslatmaHatasi] = useState('')
 
   // Aktif aboneliğin durdurma fonksiyonu ve geçerli çalıştırma kimliği (eski olayları yok saymak için)
   const durdurRef = useRef(null)
@@ -121,20 +125,31 @@ export default function App() {
     setPendingStart(false)
     setEvents([])
     setScreen('yukle')
+    setBaslatmaHatasi('')
     setConfig((c) => ({ ...c, github: null })) // repo seçimi hesaba bağlı
+  }
+
+  // Seçim değişince eski başlatma hatası kalkar (ör. dil ya da test türü değişti)
+  function configDegisti(c) {
+    setBaslatmaHatasi('')
+    setConfig(c)
   }
 
   // Testi başlat: runId'yi sakla, olayları dinle, çalışıyor ekranına geç
   async function testiBaslat(cfg) {
     abonelikKapat()
+    setBaslatmaHatasi('')
+    setBaslatiliyor(true)
     let id
     try {
       ;({ runId: id } = await startRun(cfg))
     } catch (h) {
       // 401: oturum düştü (giriş penceresi açıldı); girişten sonra test kendiliğinden başlasın
       if (h.durum === 401) setPendingStart(true)
-      else setBildirim(h.message)
+      else setBaslatmaHatasi(h.message)
       return
+    } finally {
+      setBaslatiliyor(false)
     }
     abonelikKapat() // startRun beklenirken başka bir abonelik açılmış olabilir (çift tıklama)
     aktifRunRef.current = id
@@ -152,7 +167,7 @@ export default function App() {
         aktifRunRef.current = null
         setEvents([])
         setScreen('yukle')
-        setBildirim(olay.mesaj)
+        setBaslatmaHatasi(olay.mesaj || 'Test tamamlanamadı.')
       } else {
         setEvents((onceki) => [...onceki, olay])
       }
@@ -167,7 +182,7 @@ export default function App() {
       if (aktifRunRef.current !== id) return
       aktifRunRef.current = null
       setScreen('yukle')
-      setBildirim(h.message)
+      setBaslatmaHatasi(h.message)
       return
     }
     if (aktifRunRef.current !== id) return // bu arada durduruldu / çıkış yapıldı
@@ -286,9 +301,11 @@ export default function App() {
           <ConfigCard
             yanYana
             config={config}
-            onChange={setConfig}
+            onChange={configDegisti}
             user={user}
             onStart={baslat}
+            baslatiliyor={baslatiliyor}
+            baslatmaHatasi={baslatmaHatasi}
             onGirisYapildi={girisBasarili}
             onKullaniciGuncelle={kullaniciGuncelle}
             onGirisAc={() => setModal('giris')}

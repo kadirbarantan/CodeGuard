@@ -110,10 +110,13 @@ def _modul_yolu(modul: str) -> list[str]:
 
 
 def _birim_bul(b: Baglam, metin: str) -> dict | None:
-    """Modelin yazdığı birim kimliğini haritadaki birime çevirir. Kabul edilen biçimler:
+    return birim_coz(b.birimler, metin)
+
+
+def birim_coz(birimler: dict[str, dict], metin: str) -> dict | None:
+    """Modelin yazdığı birim kimliğini haritadaki birime çevirir (İçgörü Ajanı da kullanır). Kabul edilen biçimler:
     app/posts.py::create_post · app.posts::create_post · app.posts.create_post · create_post · Post.ozet"""
     metin = (metin or "").strip()
-    birimler = b.birimler
     if metin in birimler:
         return birimler[metin]
     adaylar = [x for x in birimler.values() if x["tam_ad"] == metin or x["ad"] == metin or x["id"].endswith("::" + metin)]
