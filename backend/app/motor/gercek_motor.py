@@ -1,12 +1,16 @@
-"""Gerçek motor: sitenin "Testi Başlat"ını birim test ajanına bağlar (belge 18 adım 11, belge 27).
+"""Gerçek motor: sitenin "Testi Başlat"ını test ajanlarına bağlar (belge 18 adım 11, belge 27).
 
 Sahte motorla (app/sahte_motor/motor.py) aynı sırayla aynı kayıt fonksiyonlarını çağırır; uçlar ve site değişmez:
 
     bekliyor → calisiyor → (ajanın gerçek adımları, veritabanına) → rapor → tamamlandi
                          ↘ durduruldu (Durdur)   ↘ kurulumHatasi (bağımlılıklar kurulamadı)   ↘ hata
 
-`.env`'de MOTOR=gercek iken router.py bunu kullanır. Şimdilik yalnızca Python + Birim testi (desteklenmiyor()).
-Ajan senkron çalışır (LangGraph, Docker); ayrı bir iş parçacığında koşar, olaylar oradan veritabanına yazılır.
+`.env`'de MOTOR=gercek iken router.py bunu kullanır.
+- Birim testi app/motor/birim'de; şimdilik yalnızca Python.
+- Arayüz testi app/motor/arayuz'da (Hümeyra, belge 29). Birim + Arayüz birlikte seçilirse önce birim, sonra arayüz
+  çalışır ve rapor tek parça olur (K22).
+- Yapılamayan seçim test başlamadan söylenir (desteklenmiyor()).
+Ajanlar senkron çalışır (LangGraph, Docker); ayrı bir iş parçacığında koşar, olaylar oradan veritabanına yazılır.
 Aynı anda tek test çalışır (sandbox ve Gemini'nin dakikalık sınırı paylaşılmasın); sonraki test sırada bekler.
 """
 from __future__ import annotations
@@ -23,7 +27,7 @@ from pathlib import Path
 from app import ayarlar
 from app.analiz.kod_haritasi import HaritaHatasi, harita_cikar
 from app.calistirma import kayit
-from app.motor import sandbox
+from app.motor import arayuz, sandbox
 from app.motor.birim import birim_testi
 from app.motor.birim.sahte_senaryo import arac_yanitlari_yukle, senaryo_yukle
 from app.motor.icgoru import AJAN as ICGORU_AJANI
@@ -51,30 +55,36 @@ _sira = asyncio.Semaphore(1)
 # ── Test başlamadan önce (router.py) ──────────────────────────────────────
 
 def desteklenmiyor(secim) -> str | None:
-    """Gerçek motorun yapamadığı seçimlerde kullanıcıya gösterilecek mesaj (POST /runs 400 döner)."""
-    if secim.kaynak == "url":
-        return (f"{DESTEKLENMIYOR}: site adresiyle test sonraki adımlarda eklenecek. "
-                "Şimdilik kod yükleyerek, GitHub'dan ya da örnek projeyle Python birim testi yapılabiliyor.")
-    if secim.dil != "python":
-        return (f"{DESTEKLENMIYOR}: gerçek test motoru şimdilik yalnızca Python kodunu test ediyor; "
-                f"{DIL_ADLARI.get(secim.dil, secim.dil)} sonraki adımlarda eklenecek.")
-    digerleri = [TUR_ADLARI[t] for t in secim.tur if t != "birim"]
+    """Gerçek motorun yapamadığı seçimlerde kullanıcıya gösterilecek mesaj (POST /runs 400 döner).
+    Birim kısmına bu dosya, Arayüz kısmına app/motor/arayuz bakar."""
+    kod_turleri = [t for t in secim.tur if t in ("birim", "arayuz")]
+    digerleri = [TUR_ADLARI[t] for t in secim.tur if t not in kod_turleri]
     if digerleri:
-        ek = f" {' ve '.join(digerleri)} seçimini kaldırıp yalnızca Birim ile deneyebilirsin." if "birim" in secim.tur else ""
-        return (f"{DESTEKLENMIYOR}: gerçek test motoru şimdilik yalnızca Birim testi yapıyor; "
-                f"{' ve '.join(digerleri)} sonraki adımlarda eklenecek.{ek}")
+        ek = (f" {' ve '.join(digerleri)} seçimini kaldırıp {' + '.join(TUR_ADLARI[t] for t in kod_turleri)} ile "
+              "deneyebilirsin." if kod_turleri else "")
+        return f"{DESTEKLENMIYOR}: {' ve '.join(digerleri)} testi gerçek motora sonraki adımlarda eklenecek.{ek}"
+    if "birim" in secim.tur and secim.dil != "python":
+        return (f"{DESTEKLENMIYOR}: gerçek test motoru birim testini şimdilik yalnızca Python kodunda yapıyor; "
+                f"{DIL_ADLARI.get(secim.dil, secim.dil)} sonraki adımlarda eklenecek.")
+    if "arayuz" in secim.tur:
+        return arayuz.desteklenmiyor(secim)
     return None
 
 
 def hazirlik_eksigi(secim) -> str | None:
     """Sunucu tarafında eksik kurulum (Docker, imaj, anahtar). Mesaj kullanıcıya gösterilir (POST /runs 503)."""
     if ayarlar.AJAN_LLM == "sahte":
-        if not secim.ornek or not (SAHTE_SENARYOLAR / secim.ornek).is_dir():
+        if "birim" in secim.tur and (not secim.ornek or not (SAHTE_SENARYOLAR / secim.ornek).is_dir()):
             return ("Sunucu anahtarsız sahte modelle çalışıyor (AJAN_LLM=sahte); bu ayarla yalnızca "
                     "\"Örnek projeyle dene\" çalışır.")
+        if "arayuz" in secim.tur and not arayuz.SAHTE_SENARYO.is_dir():
+            return ("Sunucu anahtarsız sahte modelle çalışıyor (AJAN_LLM=sahte); Arayüz testinin sahte senaryosu "
+                    "henüz yok (app/motor/arayuz/sahte-senaryo).")
     elif not ayarlar.GEMINI_API_KEY:
         return "Gerçek test motoru için sunucuda Gemini anahtarı ayarlı değil (backend/.env: GEMINI_API_KEY)."
-    return docker_hazirligi()
+    if eksik := docker_hazirligi():
+        return eksik
+    return arayuz.hazirlik_eksigi(secim) if "arayuz" in secim.tur else None
 
 
 def docker_hazirligi(sure_sn: float = HAZIRLIK_SURE_SN) -> str | None:
@@ -141,13 +151,23 @@ class _DurduMu:
 
 
 class _Ilerleme:
-    """Sitedeki plan çubuğu için 0–1 arası ilerleme (olayın ajanına ve turuna göre; hiç geri gitmez)."""
+    """Sitedeki plan çubuğu için 0–1 arası ilerleme (olayın ajanına ve turuna göre; hiç geri gitmez).
+    Birim + Arayüz'de her biri çubuğun bir bölümünü kullanır (bas–son: birim 0–0,5, arayüz 0,5–1).
+    UI ajanları ("UI Test Yazıcı Ajan") birimdeki karşılıkları gibi sayılır; olay kendi "ilerleme"sini (0–1)
+    getirirse o kullanılır."""
 
-    def __init__(self, en_fazla_tur: int):
+    def __init__(self, en_fazla_tur: int, bas: float = 0.0, son: float = 1.0):
         self.t, self.deger, self.tur_basladi = max(1, en_fazla_tur), 0.0, False
+        self.bas, self.son = bas, son
 
     def __call__(self, olay: dict) -> float:
-        ajan, tur = olay.get("agent", ""), olay.get("round") or 1
+        return round(self.bas + (self.son - self.bas) * self._oran(olay), 3)
+
+    def _oran(self, olay: dict) -> float:
+        if isinstance(olay.get("ilerleme"), (int, float)):
+            self.deger = max(self.deger, min(max(float(olay["ilerleme"]), 0.0), 1.0))
+            return self.deger
+        ajan, tur = (olay.get("agent") or "").removeprefix("UI "), olay.get("round") or 1
         tur_olayi = "Tur" in (olay.get("kind") or "")
         if ajan == "Raporlayıcı":  # son adım
             self.deger = 1.0
@@ -198,10 +218,11 @@ async def _is_parcaciginda(ad: str, fn, *args, **kwargs):
     return await gelecek
 
 
-def _llm_istemcisi(secim: dict, durdu: _DurduMu, klasor: Path) -> LLMIstemcisi:
+def _llm_istemcisi(durdu: _DurduMu, klasor: Path, sahte_senaryo: Path) -> LLMIstemcisi:
+    """Gemini ya da (AJAN_LLM=sahte) sahte_senaryo'daki hazır yanıtlar. Birim ve arayüz ayrı istemci alır: token
+    tavanları ayrı (K6). İstemler klasor/istemler'e yazılır."""
     if ayarlar.AJAN_LLM == "sahte":
-        klasor_ = SAHTE_SENARYOLAR / secim["ornek"]
-        saglayici = SahteSaglayici(senaryo_yukle(klasor_), arac_yanitlari_yukle(klasor_))
+        saglayici = SahteSaglayici(senaryo_yukle(sahte_senaryo), arac_yanitlari_yukle(sahte_senaryo))
         return LLMIstemcisi(saglayici, dakika_istek=0, token_tavani=ayarlar.AJAN_TOKEN_TAVANI, durdu_mu=durdu,
                             ayrintili_klasor=klasor / "istemler")
     saglayici = GeminiSaglayici(ayarlar.GEMINI_MODEL, ayarlar.GEMINI_API_KEY, dusunme=ayarlar.GEMINI_DUSUNME)
@@ -216,19 +237,94 @@ def _kurulum_mesaji(sonuc: dict) -> str:
     return f"{sonuc.get('hata') or 'Projenin bağımlılıkları kurulamadı.'}" + (f" {hata[:220]}" if hata else "")
 
 
-def _calistir_senkron(run_id: str, b: dict, sira, ilerleme: _Ilerleme) -> dict:
-    """İş parçacığında: harita → ajan → (tamamlandıysa) rapor. Sonucu sözlük olarak döndürür."""
+def _metrik_birlestir(birim: dict, arayuz_: dict) -> dict:
+    """Birim + Arayüz: sitede son adımın metrikleri gösterilir; arayüz adımlarında birim sonuçları da kalsın.
+    Kod kapsaması birimden, etkileşim kapsaması arayüzden; geçen test, olası hata ve çalıştırılamayan sayıları toplanır."""
+    m = {**birim, **arayuz_}
+    m["coverage"] = birim.get("coverage", 0)
+    for k in ("passed", "bugs", "calistirilamadi"):
+        m[k] = (birim.get(k) or 0) + (arayuz_.get(k) or 0)
+    return m
+
+
+class _Bildirici:
+    """Canlı akışa adım ekler (veritabanına). temel_metrik: Birim + Arayüz'de birim testinin son metrikleri;
+    arayüz adımlarının metriklerine eklenir (_metrik_birlestir)."""
+
+    def __init__(self, run_id: str, sira, durdu: _DurduMu, ilerleme: _Ilerleme, temel_metrik: dict | None = None):
+        self.run_id, self.sira, self.durdu, self.ilerleme, self.temel = run_id, sira, durdu, ilerleme, temel_metrik
+        self.son: dict = {}  # son eklenen adım (en sondaki "Rapor hazır" adımı için)
+
+    def __call__(self, olay: dict, *, birlestir: bool = True) -> None:
+        if self.durdu():
+            return  # Durdur'dan sonra canlı akışa adım eklenmez
+        if birlestir and self.temel is not None:
+            olay = {**olay, "metrics": _metrik_birlestir(self.temel, olay.get("metrics") or {})}
+        s = next(self.sira)
+        self.son = {**olay, "ilerleme": self.ilerleme(olay), "sira": s}
+        kayit.olay_ekle(self.run_id, s, self.son)
+
+
+def _calistir_senkron(run_id: str, b: dict, sira) -> dict:
+    """İş parçacığında: seçildiyse Birim, ardından seçildiyse Arayüz. Sonucu sözlük olarak döndürür.
+    Birim + Arayüz'de birim başarısız olursa arayüz çalışmaz; ikisi de bitince rapor tek parça olur (K22)."""
     secim, klasor = b["secim"], ayarlar.YUKLEME_KLASORU / run_id
     klasor.mkdir(parents=True, exist_ok=True)
+    durdu, n = _DurduMu(run_id), ayarlar.AJAN_EN_FAZLA_TUR
+    birim_var, arayuz_var = "birim" in secim["tur"], "arayuz" in secim["tur"]
+
+    birim, temel = None, None
+    if birim_var:
+        bildir = _Bildirici(run_id, sira, durdu, _Ilerleme(n, 0.0, 0.5 if arayuz_var else 1.0))
+        sonuc = _birim_senkron(run_id, b, klasor, durdu, bildir, son_adim=not arayuz_var)
+        if not arayuz_var or sonuc["durum"] != "tamamlandi":
+            return sonuc
+        birim, temel = sonuc["_rapor"], bildir.son.get("metrics") or {}
+
+    bildir = _Bildirici(run_id, sira, durdu, _Ilerleme(n, 0.5 if birim_var else 0.0, 1.0), temel)
+    sonuc = _arayuz_senkron(run_id, b, klasor, durdu, bildir, birim)
+    if sonuc["durum"] == "tamamlandi":
+        r, son = sonuc["_rapor"], bildir.son
+        ts = r.get("testSayisi") or {}
+        testler = (f"{ts.get('birim', 0)} birim ve {ts.get('arayuz', 0)} arayüz testi" if birim_var
+                   else f"{ts.get('arayuz', 0)} arayüz testi")
+        bildir({"type": "agent_step", "agent": "Raporlayıcı", "kind": "Analiz",
+                "message": f"Rapor hazır: {testler}, {len(r.get('olasiHatalar') or [])} olası hata.",
+                "round": son.get("round", 1), "maxRounds": son.get("maxRounds", n),
+                "metrics": son.get("metrics") or temel or {}}, birlestir=False)
+    return sonuc
+
+
+def _arayuz_senkron(run_id: str, b: dict, klasor: Path, durdu: _DurduMu, bildir: _Bildirici, birim: dict | None) -> dict:
+    """Arayüz testi (app/motor/arayuz): ajanlar → rapor (sonuc["_rapor"]). birim: aynı testteki birim raporu.
+    Arayüz kodundaki yakalanmayan bir hata motoru düşürmez; test "hata" ile biter, ayrıntı uvicorn penceresine yazılır."""
+    secim, calisma = b["secim"], klasor / "arayuz"
+    calisma.mkdir(parents=True, exist_ok=True)
+    llm = _llm_istemcisi(durdu, calisma, arayuz.SAHTE_SENARYO)
+    kaynak = None if secim.get("kaynak") == "url" else kaynak_klasoru(run_id, secim)
+    try:
+        sonuc = arayuz.arayuz_testi(secim, kaynak=kaynak, llm=llm, calisma=calisma, bildir=bildir,
+                                    durdu_mu=durdu, en_fazla_tur=ayarlar.AJAN_EN_FAZLA_TUR)
+        if sonuc.get("durum") == "tamamlandi":
+            sonuc["_rapor"] = arayuz.arayuz_raporu(sonuc, secim, birim=birim, run_id=run_id,
+                                                   proje=b["proje"], tarih=b["tarih"])
+    except Durduruldu:
+        sonuc = {"durum": "durduruldu"}
+    except Exception as hata:  # noqa: BLE001
+        log.exception("Arayüz testi hatası (run %s)", run_id)
+        sonuc = {"durum": "hata", "hata": f"Arayüz testi tamamlanamadı ({type(hata).__name__}: {str(hata)[:160]})."}
+    sonuc["token"], sonuc["llm_cagrilari"] = llm.ozet(), list(llm.kayitlar)
+    (calisma / "sonuc.json").write_text(json.dumps({k: v for k, v in sonuc.items() if k != "_rapor"}, ensure_ascii=False,
+                                                   indent=2, default=str), encoding="utf-8")
+    return sonuc
+
+
+def _birim_senkron(run_id: str, b: dict, klasor: Path, durdu: _DurduMu, bildir: _Bildirici, *, son_adim: bool) -> dict:
+    """Birim testi: harita → ajan → İçgörü → birim raporu (sonuc["_rapor"]).
+    son_adim: "Rapor hazır" (Raporlayıcı) adımı burada mı; Birim + Arayüz'de bu adım en sonda gelir."""
+    secim = b["secim"]
     kaynak = kaynak_klasoru(run_id, secim)
     hedefler = (secim.get("github") or {}).get("secilenler") if secim.get("kaynak") == "github" else None
-    durdu = _DurduMu(run_id)
-
-    def bildir(olay: dict) -> None:
-        if durdu():
-            return  # Durdur'dan sonra canlı akışa adım eklenmez
-        s = next(sira)
-        kayit.olay_ekle(run_id, s, {**olay, "ilerleme": ilerleme(olay), "sira": s})
 
     try:
         harita = harita_cikar(kaynak, "python", hedefler)
@@ -237,7 +333,7 @@ def _calistir_senkron(run_id: str, b: dict, sira, ilerleme: _Ilerleme) -> dict:
     if not any(x["tur"] != "sinif" and x.get("hedef") and x.get("test_edilebilir") for x in harita["birimler"]):
         return {"durum": "hata", "hata": "Projede test edilebilir bir Python fonksiyonu ya da metodu bulunamadı."}
 
-    llm = _llm_istemcisi(secim, durdu, klasor)
+    llm = _llm_istemcisi(durdu, klasor, SAHTE_SENARYOLAR / (secim.get("ornek") or ""))
     sonuc = birim_testi(
         kaynak, llm=llm, calisma=klasor / "calisma", secim=secim,
         hedefler=hedefler, bildir=bildir, durdu_mu=durdu, en_fazla_tur=ayarlar.AJAN_EN_FAZLA_TUR,
@@ -264,9 +360,10 @@ def _calistir_senkron(run_id: str, b: dict, sira, ilerleme: _Ilerleme) -> dict:
         if sonuc["durum"] == "tamamlandi":
             bildir({**adim, "agent": ICGORU_AJANI, "kind": "LLM", "message": mesaj})
             sonuc["_rapor"] = birim_raporu(sonuc, harita, secim, run_id=run_id, proje=b["proje"], tarih=b["tarih"], yorum=yorum)
-            t = sonuc["testler"]
-            bildir({**adim, "agent": "Raporlayıcı", "kind": "Analiz",
-                    "message": f"Rapor hazır: {t['toplam']} test, {t['olasi_hata']} olası hata."})
+            if son_adim:
+                t = sonuc["testler"]
+                bildir({**adim, "agent": "Raporlayıcı", "kind": "Analiz",
+                        "message": f"Rapor hazır: {t['toplam']} test, {t['olasi_hata']} olası hata."})
     # Ölçüm (K7) ve hata ayıklama için çalıştırmanın klasörüne (yuklemeler/, GitHub'a gitmez)
     (klasor / "sonuc.json").write_text(json.dumps({k: v for k, v in sonuc.items() if k != "_rapor"}, ensure_ascii=False, indent=2),
                                        encoding="utf-8")
@@ -275,7 +372,6 @@ def _calistir_senkron(run_id: str, b: dict, sira, ilerleme: _Ilerleme) -> dict:
 
 async def calistir(run_id: str) -> None:
     sira = itertools.count()
-    ilerleme = _Ilerleme(ayarlar.AJAN_EN_FAZLA_TUR)
     try:
         b = await asyncio.to_thread(kayit.bilgi, run_id)
         if not b:
@@ -291,7 +387,7 @@ async def calistir(run_id: str) -> None:
         async with _sira:
             if not await asyncio.to_thread(kayit.durum_degistir, run_id, "calisiyor", yalnizca={"bekliyor"}):
                 return  # sırada beklerken durduruldu
-            sonuc = await _is_parcaciginda(f"birim-ajani-{run_id[:8]}", _calistir_senkron, run_id, b, sira, ilerleme)
+            sonuc = await _is_parcaciginda(f"test-ajani-{run_id[:8]}", _calistir_senkron, run_id, b, sira)
 
         durum = sonuc["durum"]
         if durum == "tamamlandi":
@@ -301,7 +397,9 @@ async def calistir(run_id: str) -> None:
             await asyncio.to_thread(kayit.durum_degistir, run_id, "kurulumHatasi", yalnizca={"calisiyor"}, hata=_kurulum_mesaji(sonuc))
         elif durum == "hata":
             await asyncio.to_thread(kayit.durum_degistir, run_id, "hata", yalnizca={"calisiyor"}, hata=sonuc.get("hata") or "Test tamamlanamadı.")
-        # durduruldu: durum zaten Durdur ucunda değişti
+        elif durum != "durduruldu":  # durduruldu: durum zaten Durdur ucunda değişti
+            log.error("Bilinmeyen sonuç durumu (run %s): %r", run_id, durum)
+            await asyncio.to_thread(kayit.durum_degistir, run_id, "hata", yalnizca={"calisiyor"}, hata="Test tamamlanamadı.")
     except asyncio.CancelledError:
         raise
     except Exception:

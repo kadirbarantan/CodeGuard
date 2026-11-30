@@ -104,6 +104,7 @@ MOTOR=gercek
 ```
 - Gerekenler: Docker Desktop açık, sandbox imajı kurulu (yukarıda), `GEMINI_API_KEY` dolu.
 - Şimdilik yalnızca **Python + Birim testi** (kod yükleme, GitHub ya da "Örnek projeyle dene"). Başka bir dil ya da test türü seçilirse test başlamaz, sitede "Bu seçim henüz desteklenmiyor: …" bildirimi çıkar.
+- **Arayüz testi** `app/motor/arayuz/`'a bağlı (yalnızca Arayüz ya da Birim + Arayüz). Arayüz testi hazır olana kadar bu seçimler de "henüz desteklenmiyor" der. Birim + Arayüz'de önce birim, sonra arayüz çalışır; rapor tek parça olur.
 - Gemini anahtarı olmadan denemek için `AJAN_LLM=sahte`: yalnızca "Örnek projeyle dene" çalışır, yanıtlar `ornekler/sahte-ajan/blog-api` senaryosundan gelir (Docker yine gerekir).
 - Aynı anda tek test çalışır; ikinci test "Sıra" adımıyla bekler.
 - Her çalıştırmanın ajan çıktıları `yuklemeler/<runId>/` altında: `sonuc.json` (ölçüm için), istemler, sandbox çıktıları.
@@ -157,13 +158,16 @@ app/
 │   ├── rapor.py       rapor (frontend api.js getReport ile aynı)
 │   └── ornek_veri.json  frontend mock'larından üretilir, elle düzenlenmez
 ├── motor/             gerçek test motoru (Faz 3–4)
-│   ├── gercek_motor.py  sitenin "Testi Başlat"ını birim ajanına bağlar (MOTOR=gercek; sahte motorla aynı calistir(run_id))
+│   ├── gercek_motor.py  sitenin "Testi Başlat"ını ajanlara bağlar (MOTOR=gercek; sahte motorla aynı calistir(run_id));
+│   │                  Birim + Arayüz'de önce birim, sonra arayüz; sıra, Durdur, canlı akış, ilerleme çubuğu
 │   ├── icgoru.py      İçgörü Ajanı: Kod Yorumu ve kapsanmayan satırların açıklaması (tek istek)
 │   ├── rapor.py       ajanın sonucunu sitenin rapor biçimine çevirir
 │   ├── sandbox.py     testleri Docker kapsayıcısında K5 kurallarıyla çalıştırır (Oturum: kurulum bir kez, test her tur)
 │   ├── llm.py         dil modeli katmanı: Gemini, sahte model, dakikalık sınır, yeniden deneme, token tavanı ve günlük
-│   └── birim/         birim ajanı (LangGraph): graf.py düğümler, istemler.py, araclar.py, denetim.py hile denetimi,
-│                      dogrulayici.py sandbox + geri bildirim, sahte_senaryo.py
+│   ├── birim/         birim ajanı (LangGraph): graf.py düğümler, istemler.py, araclar.py, denetim.py hile denetimi,
+│   │                  dogrulayici.py sandbox + geri bildirim, sahte_senaryo.py
+│   └── arayuz/        Arayüz (E2E) testi: UI Planlayıcı → UI Test Yazıcı → UI Doğrulayıcı (gercek_motor'un çağırdığı
+│                      dört fonksiyon __init__.py'de: desteklenmiyor, hazirlik_eksigi, arayuz_testi, arayuz_raporu)
 ├── analiz/            Kod Haritası ve Standardizasyon Katmanı (Faz 3)
 │   ├── standart.py    JUnit / Cobertura çıktılarını kısa özete çevirir
 │   ├── kod_haritasi/  Kod Haritası (K4): __init__.py ortak kısım, python.py Python okuyucusu (tree-sitter)
