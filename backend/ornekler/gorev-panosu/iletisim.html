@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>İletişim · Görev Panosu</title>
+  <link rel="stylesheet" href="stil.css">
+</head>
+<body>
+  <header>
+    <nav aria-label="Ana menü">
+      <a class="logo" href="index.html">Görev Panosu</a>
+      <a href="gorevler.html">Görevlerim</a>
+      <a href="giris.html">Giriş yap</a>
+      <a href="kayit.html">Kayıt ol</a>
+      <a href="iletisim.html">İletişim</a>
+    </nav>
+  </header>
+  <main>
+    <h1>İletişim</h1>
+    <p class="ipucu">* ile işaretli alanlar zorunludur.</p>
+    <form id="iletisim-formu" novalidate>
+      <label>Ad *
+        <input id="iletisim-ad" name="ad">
+      </label>
+      <label>E-posta *
+        <input id="iletisim-eposta" name="eposta" type="email">
+      </label>
+      <label>Konu
+        <select id="iletisim-konu" name="konu">
+          <option value="oneri">Öneri</option>
+          <option value="hata">Hata bildirimi</option>
+          <option value="diger">Diğer</option>
+        </select>
+      </label>
+      <label>Mesaj *
+        <textarea id="iletisim-mesaj" name="mesaj" rows="5" maxlength="500" aria-describedby="sayac"></textarea>
+      </label>
+      <span class="ipucu" id="sayac">0 / 500</span>
+      <p class="hata" id="iletisim-hata" role="alert"></p>
+      <button type="submit">Gönder</button>
+    </form>
+    <p class="basari" id="iletisim-sonuc" role="status"></p>
+  </main>
+  <script src="ortak.js"></script>
+  <script src="iletisim.js"></script>
+</body>
+</html>

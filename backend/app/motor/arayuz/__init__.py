@@ -21,11 +21,20 @@ metriklerine birim sonuçları (kod kapsaması, geçen test, olası hata) gercek
 kendi sayılarını gönderir. "Rapor hazır" (Raporlayıcı) adımı da gercek_motor'dan gelir.
 
 Şimdilik desteklenmiyor() her zaman mesaj döndürür; Arayüz testi hazır olunca desteklediği seçimlerde None döner.
+
+Dosyalar (belge 33):
+    tarayici.py   Playwright sandbox'ı (backend/sandbox/playwright): Keşif ve test kapsayıcıları, ağ sınırı (K5)
+    kapsama.py    etkileşim kapsamı: testlerin dokunduğu öğeler / Sayfa Haritası'ndaki ve testlerde görünen öğeler
+Deneme: python araclar/arayuz_dene.py <adres> [test klasörü] (geliştirme sitesi: ornekler/gorev-panosu).
 """
 from __future__ import annotations
 
 from pathlib import Path
 from typing import Callable
+
+from app.motor.sandbox import SandboxHatasi
+
+from . import tarayici
 
 DESTEKLENMIYOR = "Bu seçim henüz desteklenmiyor"
 # Anahtarsız deneme (AJAN_LLM=sahte) için UI ajanlarının hazır yanıtları (biçim: app/motor/birim/sahte_senaryo.py).
@@ -47,6 +56,10 @@ def desteklenmiyor(secim) -> str | None:
 def hazirlik_eksigi(secim) -> str | None:
     """Arayüz testine özgü eksik kurulum (ör. Playwright sandbox imajı); mesaj 503 ile gösterilir.
     Docker'ın çalıştığını ve Gemini anahtarını gercek_motor bundan önce denetler."""
+    try:
+        tarayici.hazirlik_denetle()
+    except SandboxHatasi as hata:
+        return str(hata)
     return None
 
 

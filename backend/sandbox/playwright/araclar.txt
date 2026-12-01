@@ -1,0 +1,8 @@
+# Playwright sandbox imajındaki araçlar. Sürümler sabittir: imaj her bilgisayarda aynı kurulur.
+# Değiştirince imajın etiketini de artır (codeguard-sandbox-playwright:2) ve app/motor/arayuz/tarayici.py'deki IMAJ'ı güncelle.
+# playwright sürümü değişirse Chromium da yeniden indirilir (Dockerfile'daki "playwright install").
+
+playwright==1.63.0
+pytest==9.2.0
+pytest-playwright==0.10.0
+pytest-timeout==2.4.0
