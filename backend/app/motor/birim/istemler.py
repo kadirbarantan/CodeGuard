@@ -115,7 +115,11 @@ def planlayici_mesaji(secim: dict, harita: dict, en_fazla_tur: int) -> str:
         "",
         "## Görev",
         f"Bu birimler için birim testi planı çıkar ve save_plan ile kaydet. Testler en fazla {en_fazla_tur} turda yazılıp "
-        "çalıştırılacak: ilk turda plan uygulanır, sonraki turlarda kalan testler ve kapsanmayan dallar ele alınır.",
+        "çalıştırılacak: ilk turda plan uygulanır, sonraki turlarda kalan testler ve kapsanmayan dallar ele alınır."
+        if en_fazla_tur > 1 else
+        # Tek atış (K7): istem gerçeği söyler; sonraki tur vaat edilmez
+        "Bu birimler için birim testi planı çıkar ve save_plan ile kaydet. Testler tek turda yazılıp çalıştırılacak; "
+        "sonraki tur yok.",
         "Birimleri kimlikleriyle yaz: dosya yolu + \"::\" + ad (ör. app/posts.py::create_post; metot için "
         "app/models/post.py::Post.ozet).",
     ]

@@ -133,7 +133,7 @@ Biçim mock dosyalarıyla birebir aynı. Alanların tam listesi oradadır:
   - `kodYorumu`: dal, hata yolu, bağımlılık ve risk Kod Haritası'ndan. Proje, dosya ve birim açıklamaları ile risk gerekçeleri İçgörü Ajanı'ndan (`kaynak: "llm"`, 30.11). Ajan yanıt veremezse açıklamalar kodun belge metinlerinden gelir (`kaynak: "harita"`). İçgörü Ajanı ciddi bir sorun (güvenlik, veri kaybı) gördüğünde birimin `risk`ini `yuksek` yapabilir. Birimde `testSayisi` kestirilemezse `null`.
   - `icgoruler`: kapsanmayan satırların açıklaması İçgörü Ajanı'ndan; yoksa Kod Haritası'ndaki dal ve hata yolu bilgisinden.
   - `kaliteSkoru: null`, `kaliteDurumu: "yok"`: mutasyon testi henüz yok; frontend "Henüz yok" gösterir ve kalite ucunu sormaz.
-  - Ek alanlar (sitede henüz gösterilmiyor): `motor: "gercek"`, `model`, `bitisNedeni`, `incelenecekTestler` (son turda hâlâ kalan ama Olası Hata olarak işaretlenmediği için çıkarılan testler, `{ test, mesaj }`), `duzeltilenTestler`.
+  - Ek alanlar (sitede henüz gösterilmiyor): `motor: "gercek"`, `model`, `bitisNedeni`, `incelenecekTestler` (son turda hâlâ kalan ama Olası Hata olarak işaretlenmediği için çıkarılan testler, `{ test, mesaj }`; testin hangi birimi denediği tahmin edilebildiyse ek olarak `birim`, `dosya`, `satir`, `birim_tahmini: true`), `duzeltilenTestler`.
   - `GET /runs/{id}/dosya`: test edilen projenin kendi dosyası; yalnızca rapordaki `dosyalar`'da listelenen yollar verilir.
 
 ### 2.4 Geçmiş: `GET /runs`

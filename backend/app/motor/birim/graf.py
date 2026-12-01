@@ -11,6 +11,10 @@ Döngü kuralları (K6):
   çözülmemiş kalan test azaldı.
 - Çalıştırma başına token tavanı. Tavan ya da günlük kota dolarsa o ana kadarki testlerle rapora geçilir.
 
+Tek atış (K7'deki karşılaştırma için, `tek_atis=True`): aynı Planlayıcı ve aynı ilk tur, ama çalıştırma sonucu
+ajana hiç dönmez. Testler bir kez yazılır ve bir kez doğrulanır; düzeltme turu ve hızlı düzeltme yoktur
+(sözdizimi hatalı dosya kaydedilmez). Son adım (3 kez çalıştırma, kararsızları ayıklama) iki kipte aynıdır.
+
 Ajanlar yalnızca istemde verilenleri görür (K4): Planlayıcı Kod Haritası'nı, Test Yazıcı planlanan birimlerin
 kaynağını, mevcut testleri ve geri bildirimi. Doğrulama deterministiktir; LLM tahmine değil sandbox'ın gerçek
 çıktısına dayanır.
@@ -79,6 +83,7 @@ class Baglam:
     durdu_mu: Callable[[], bool]
     en_fazla_tur: int = 4
     hizli_duzeltme_siniri: int = 2
+    tek_atis: bool = False  # K7 karşılaştırması: tek tur, geri bildirim yok (birim_testi ayarlar)
     metrik: dict = field(default_factory=lambda: {"coverage": 0, "uiCovered": 0, "uiTotal": 0, "passed": 0, "bugs": 0, "calistirilamadi": 0})
 
     @property
@@ -633,6 +638,8 @@ def dogrula(b: Baglam, durum: Durum) -> Durum:
         karar, neden = "bitir", "Token tavanı doldu."
     elif yuzde >= 100 and (kapsama.get("dal") in (None, 100, 100.0)) and not cozulmemis:
         karar, neden = "bitir", "Test edilebilir kodun tamamı kapsandı."
+    elif b.tek_atis:
+        karar, neden = "bitir", "Tek atış: testler bir kez yazılıp çalıştırıldı, düzeltme turu yok."
     elif tur >= b.en_fazla_tur:
         karar, neden = "bitir", f"{b.en_fazla_tur} tur tamamlandı."
     elif ilerlemesiz >= 2:

@@ -42,6 +42,7 @@ def birim_testi(
     bildir: Callable[[dict], None] | None = None,
     durdu_mu: Callable[[], bool] | None = None,
     en_fazla_tur: int = 4,
+    tek_atis: bool = False,
     sinirlar: Sinirlar | None = None,
     kurulum_agi: str = "bridge",
 ) -> dict:
@@ -51,6 +52,8 @@ def birim_testi(
     calisma   sandbox çalıştırmalarının klasörü (her çalıştırmanın testleri ve ham çıktıları)
     secim     sitenin seçimi: alan, digerMetin (dil şimdilik yalnızca Python)
     hedefler  yalnızca bu dosyalar test edilir (GitHub'dan seçilenler); verilmezse hepsi
+    tek_atis  K7 karşılaştırması: testler bir kez yazılır ve çalıştırılır; geri bildirim ve düzeltme turu yok
+              (en_fazla_tur yok sayılır). Sonuçtaki "kip": "tek_atis" | "dongu".
 
     "durum": tamamlandi | kurulumHatasi | durduruldu | hata
     """
@@ -69,7 +72,9 @@ def birim_testi(
             baglam = Baglam(
                 kaynak=Path(kaynak), secim=secim, harita=harita, istemci=llm,
                 dogrulayici=Dogrulayici(oturum, harita, calisma), bildir=_bildir,
-                durdu_mu=durdu_mu or (lambda: False), en_fazla_tur=en_fazla_tur,
+                durdu_mu=durdu_mu or (lambda: False), en_fazla_tur=1 if tek_atis else en_fazla_tur,
+                # Tek atışta sözdizimi ve toplama hataları için de ajana dönülmez (K7)
+                hizli_duzeltme_siniri=0 if tek_atis else 2, tek_atis=tek_atis,
             )
             durum = graf_kur(baglam).invoke({}, config={"recursion_limit": 80})
             sonuc = _ozet(baglam, durum)
@@ -82,6 +87,7 @@ def birim_testi(
     except Exception as hata:  # noqa: BLE001 (motor hiçbir durumda çalıştırmayı askıda bırakmamalı)
         log.exception("Birim ajanında beklenmeyen hata")
         sonuc = {"durum": "hata", "hata": f"Beklenmeyen hata: {type(hata).__name__}: {hata}"}
+    sonuc["kip"] = "tek_atis" if tek_atis else "dongu"
     sonuc["token"] = llm.ozet()
     sonuc["llm_cagrilari"] = list(llm.kayitlar)
     sonuc["sure_sn"] = round(time.monotonic() - baslangic, 1)

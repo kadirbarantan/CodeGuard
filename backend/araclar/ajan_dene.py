@@ -5,6 +5,7 @@ backend klasöründe, .venv açıkken ve Docker Desktop çalışırken:
     python araclar/ajan_dene.py ornekler/blog-api --sahte     # API anahtarı olmadan, önceden yazılmış yanıtlarla
     python araclar/ajan_dene.py ornekler/blog-api             # Gemini ile (.env: GEMINI_API_KEY, GEMINI_MODEL)
     python araclar/ajan_dene.py ornekler/blog-api --model gemini-3.8-flash --tur 3
+    python araclar/ajan_dene.py ornekler/blog-api --tek-atis   # K7 karşılaştırması: tek tur, geri bildirim yok
 
 Ajan projeyi yalnızca okur; testler ayrı klasöre yazılır ve sandbox'ta (ağ kapalı) çalışır.
 Çıktılar ajan-ciktilari/<tarih-saat>-<proje>/ klasörüne yazılır (GitHub'a gönderilmez):
@@ -47,10 +48,16 @@ def sure_metni(sn: float) -> str:
     return f"{dk} dk {sn} sn" if dk else f"{sn} sn"
 
 
+def _yerler(hata: dict) -> list[dict]:
+    """Bilinen hatanın ana yeri ve isteğe bağlı ek_yerler'i (aynı hatanın başka yerde görülen belirtisi; belge 29)."""
+    return [hata, *(y for y in (hata.get("ek_yerler") or []) if isinstance(y, dict))]
+
+
 def karsilastir(olasi_hatalar: list[dict], bilinen: list[dict]) -> dict:
     """Olası Hataları bilinen hatalarla eşleştirir (K7; ön sayım, son karar insan incelemesinde).
 
-    Aday: aynı birim ya da aynı dosyada en fazla 3 satır uzaklık.
+    Aday: aynı birim ya da aynı dosyada en fazla 3 satır uzaklık. Bilinen hatanın ek_yerler'i varsa onlar da
+    aynı kuralla denenir; hangi yerle eşleşirse eşleşsin hata bir kez sayılır.
     - Tek aday varsa o hatadır. Birden fazla Olası Hata aynı hataya düşebilir (aynı hatanın başka belirtisi);
       yakalanan hata bir kez sayılır.
     - Birden fazla aday varsa (ör. aynı birimde iki bilinen hata) en fazla 3 satır uzaktaki en yakın aday seçilir.
@@ -63,8 +70,11 @@ def karsilastir(olasi_hatalar: list[dict], bilinen: list[dict]) -> dict:
         satir = oh.get("satir") if isinstance(oh.get("satir"), int) else None
         adaylar = []
         for j, h in enumerate(bilinen):
-            uzaklik = abs(satir - h["satir"]) if satir is not None and oh.get("dosya") == h["dosya"] else None
-            if oh.get("birim") == h["birim"] or (uzaklik is not None and uzaklik <= 3):
+            uzakliklar = [abs(satir - y["satir"]) for y in _yerler(h)
+                          if satir is not None and isinstance(y.get("satir"), int) and oh.get("dosya") == y.get("dosya")]
+            uzaklik = min(uzakliklar) if uzakliklar else None
+            ayni_birim = bool(oh.get("birim")) and any(oh["birim"] == y.get("birim") for y in _yerler(h))
+            if ayni_birim or (uzaklik is not None and uzaklik <= 3):
                 adaylar.append((uzaklik, j))
         secilen = None
         if len(adaylar) == 1:
@@ -98,7 +108,8 @@ def ozet_yazdir(sonuc: dict, cikti: Path, bilinen_dosyasi: Path | None) -> None:
             print(f"Ayrıntı:\n{sonuc['ayrinti'][-800:]}")
     if sonuc["durum"] == "tamamlandi":
         k = sonuc.get("kapsama") or {}
-        print(f"Tur: {sonuc['tur_sayisi']} · Model: {sonuc['model']}")
+        kip = "tek atış (geri bildirim yok)" if sonuc.get("kip") == "tek_atis" else "döngü"
+        print(f"Kip: {kip} · Tur: {sonuc['tur_sayisi']} · Model: {sonuc['model']}")
         if k:
             ilk = f" (ilk tur %{sonuc['ilk_kapsama']:g})" if sonuc.get("ilk_kapsama") is not None else ""
             dal = f", dal %{k['dal']:g}" if isinstance(k.get("dal"), (int, float)) else ""
@@ -124,7 +135,8 @@ def ozet_yazdir(sonuc: dict, cikti: Path, bilinen_dosyasi: Path | None) -> None:
             print("Son turda hâlâ kalan, Olası Hata olarak işaretlenmediği için çıkarılan testler "
                   "(gizli bir hatayı gösteriyor olabilir, incele):")
             for t in sonuc["cikarilan_kalan_testler"]:
-                print(f"  - {t['test']}: {t['mesaj'].splitlines()[0] if t['mesaj'] else ''}")
+                hedef = f" [birim tahmini: {t['birim']}]" if t.get("birim") else ""
+                print(f"  - {t['test']}{hedef}: {t['mesaj'].splitlines()[0] if t['mesaj'] else ''}")
         if sonuc.get("geri_alinan_degisiklik"):
             print(f"Kalan ya da Olası Hata testlerinde gerekçesiz yapılıp geri alınan değişiklik: {sonuc['geri_alinan_degisiklik']}")
         if sonuc.get("duzeltilen_testler"):
@@ -152,6 +164,15 @@ def ozet_yazdir(sonuc: dict, cikti: Path, bilinen_dosyasi: Path | None) -> None:
             for oh in k2["listede_olmayan"]:
                 konum = f"{oh['dosya']}:{oh['satir']}" if oh.get("dosya") else oh.get("birim", "?")
                 print(f"  bilinen listede yok (incele: yanlış alarm mı, yeni hata mı?): {konum} {oh.get('baslik', '')}")
+            # Karar verilmeden kalan testler de hata bildirimi sayılırsa (tek atışta karar adımı yok; K7).
+            # Birimleri test adından ve çağrılarından tahmin edildi; tahmin edilemeyenler "listede yok" olur.
+            kalanlar = [{**t, "baslik": f"(kalan test) {t['test']}"} for t in sonuc.get("cikarilan_kalan_testler") or []]
+            if kalanlar:
+                sonuc["karsilastirma_kalanlarla"] = k3 = karsilastir(sonuc["olasi_hatalar"] + kalanlar, bilinen)
+                ek = [h["no"] for h in k3["yakalanan"] if h not in k2["yakalanan"]]
+                print(f"Kalan {len(kalanlar)} test de hata bildirimi sayılırsa: {len(bilinen)} hatadan {len(k3['yakalanan'])} tanesi"
+                      + (f" (ek: #{', #'.join(str(n) for n in ek)})" if ek else " (ek yok)")
+                      + f"; bilinen listede olmayan {len(k3['listede_olmayan'])}, belirsiz {len(k3['belirsiz'])}")
         st = sonuc.get("standardizasyon") or {}
         if st.get("ham_karakter"):
             print(f"Standardizasyon (K12): ham test çıktısı {sayi(st['ham_karakter'])} karakter → geri bildirim "
@@ -172,6 +193,9 @@ def main() -> int:
                              help="API anahtarı olmadan önceden yazılmış yanıtlarla çalış (varsayılan: ornekler/sahte-ajan/<proje>)")
     ayristirici.add_argument("--model", help=f"Gemini modeli (varsayılan .env: {ayarlar.GEMINI_MODEL})")
     ayristirici.add_argument("--tur", type=int, default=ayarlar.AJAN_EN_FAZLA_TUR, help="en fazla tur (varsayılan 4: ilk tur + 3 tekrar)")
+    ayristirici.add_argument("--tek-atis", action="store_true",
+                             help="K7 karşılaştırması: testler bir kez yazılıp çalıştırılır, geri bildirim ve "
+                                  "düzeltme yok (--tur yok sayılır)")
     ayristirici.add_argument("--alan", default="web", choices=["web", "genel", "oyun", "mobil", "diger"], help="yazılım alanı (K2)")
     ayristirici.add_argument("--karsilastir", help="bilinen hatalar dosyası (varsayılan: ornekler/<proje>-bilinen-hatalar.json)")
     ayristirici.add_argument("--cikti", help="çıktı klasörü (varsayılan: ajan-ciktilari/<tarih-saat>-<proje>)")
@@ -184,7 +208,8 @@ def main() -> int:
         print(f"Proje klasörü bulunamadı: {kaynak}", file=sys.stderr)
         return 2
     proje = kaynak.name
-    cikti = Path(secenek.cikti) if secenek.cikti else BACKEND / "ajan-ciktilari" / f"{datetime.now():%Y%m%d-%H%M%S}-{proje}"
+    ek = "-tek-atis" if secenek.tek_atis else ""
+    cikti = Path(secenek.cikti) if secenek.cikti else BACKEND / "ajan-ciktilari" / f"{datetime.now():%Y%m%d-%H%M%S}-{proje}{ek}"
     cikti.mkdir(parents=True, exist_ok=True)
     gunluk = (cikti / "llm-gunlugu.jsonl").open("a", encoding="utf-8")
 
@@ -218,11 +243,12 @@ def main() -> int:
         grup = f"[Tur {o['round']}/{o['maxRounds']}]"
         print(f"{grup} {o['agent']} · {o['kind']}: {o['message']}", flush=True)
 
-    print(f"Proje: {kaynak}\n")
+    print(f"Proje: {kaynak}" + (" · Kip: tek atış (K7; tek tur, geri bildirim yok)" if secenek.tek_atis else "") + "\n")
     baslangic = time.monotonic()
     try:
         sonuc = birim_testi(kaynak, llm=istemci, calisma=cikti / "calisma", secim={"alan": secenek.alan},
-                            bildir=olay_yaz, en_fazla_tur=secenek.tur, kurulum_agi=secenek.kurulum_agi)
+                            bildir=olay_yaz, en_fazla_tur=secenek.tur, tek_atis=secenek.tek_atis,
+                            kurulum_agi=secenek.kurulum_agi)
     except KeyboardInterrupt:
         print("\nDurduruldu (Ctrl+C).")
         return 130

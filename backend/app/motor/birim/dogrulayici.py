@@ -13,11 +13,12 @@ durumları fonksiyon başına birleştirilir (bir durum kalırsa fonksiyon kalm�
 """
 from __future__ import annotations
 
+import ast
 import re
 from pathlib import Path
 
 from app.analiz.geri_bildirim import geri_bildirim_metni, kapsama_geri_bildirimi
-from app.motor.birim.denetim import testleri_cikar
+from app.motor.birim.denetim import fonksiyon_kaynagi, testleri_cikar
 from app.motor.sandbox import Oturum
 
 ONCELIK = {"atlandi": 0, "gecti": 1, "kaldi": 2, "hata": 3}
@@ -91,6 +92,106 @@ def kapsama_oranlari(harita: dict, kapsama: dict | None) -> dict | None:
         "satir": {"kapsanan": k_top, "toplam": t_top},
         "dosyalar": dosyalar,
     }
+
+
+_ROTA = re.compile(r"^[\w.]+\.(get|post|put|patch|delete|route|api_route)\(\s*f?[\"']([^\"']*)[\"']")
+
+
+def _rota_deseni(dekoratorler: list[str]) -> re.Pattern | None:
+    """Uç fonksiyonunun dekoratöründen (@router.post("/posts/{id}"); Express'te router.get('/yazilar/:id')) testteki
+    istemci çağrısını bulan desen: client.post("/posts/5"). Yol çok genelse ("/", "/{id}") None: yanlış birime
+    bağlamamak için."""
+    for d in dekoratorler:
+        m = _ROTA.match(d)
+        if not m:
+            continue
+        metod, yol = m.groups()
+        if not yol.strip("/") or re.fullmatch(r"/?(\{[^}]*\}|:\w+)/?", yol):
+            return None
+        parca = re.sub(r"\\\{[^}]*\\\}|:[A-Za-z_]\w*", r"[^/\"'`?]+", re.escape(yol))
+        metodlar = "(?:get|post|put|patch|delete)" if metod in ("route", "api_route") else metod
+        return re.compile(rf"\.{metodlar}\(\s*f?[\"'`][^\"'`]*?{parca}/?(?:\?[^\"'`]*)?[\"'`]")
+    return None
+
+
+def _ad_gecer_mi(ad: str, metin: str) -> bool:
+    """ad, metinde ayrı bir sözcük olarak geçiyor mu (test_create_post_x içinde create_post: evet; repost: hayır)."""
+    return re.search(rf"(?:^|[^a-z0-9]){re.escape(ad.lower())}(?:$|[^a-z0-9])", metin.lower()) is not None
+
+
+def _cagri_araliklari(kaynak: str, ad: str) -> list[tuple[int, int]]:
+    """ad(...) çağrılarının (başlangıç, kapanış parantezi) konumları. Parantez sayımı kabadır (dizgi içini de sayar)."""
+    araliklar = []
+    for m in re.finditer(rf"(?<![\w$]){re.escape(ad)}\s*\(", kaynak):
+        derinlik, son = 0, len(kaynak) - 1
+        for i in range(m.end() - 1, len(kaynak)):
+            derinlik += {"(": 1, ")": -1}.get(kaynak[i], 0)
+            if derinlik == 0:
+                son = i
+                break
+        araliklar.append((m.start(), son))
+    return araliklar
+
+
+def yardimcilarla(icerik: str, test_kaynagi: str | None) -> str | None:
+    """Testin çağırdığı, aynı dosyadaki yardımcı fonksiyonların kaynağını teste ekler (bir düzey; yalnızca Python).
+    Ör. yazi_olustur() içindeki client.post("/posts") böylece testin çağrısı sayılır."""
+    if not test_kaynagi:
+        return test_kaynagi
+    try:
+        agac = ast.parse(icerik)
+    except SyntaxError:
+        return test_kaynagi
+    satirlar = icerik.splitlines(keepends=True)
+    ekler = [
+        "".join(satirlar[d.lineno - 1 : d.end_lineno])
+        for d in agac.body
+        if isinstance(d, (ast.FunctionDef, ast.AsyncFunctionDef)) and not d.name.startswith("test")
+        and re.search(rf"(?<![\w.$]){re.escape(d.name)}\s*\(", test_kaynagi)
+    ]
+    return "\n".join([test_kaynagi, *ekler])
+
+
+def test_hedefi(harita: dict, test_anahtari: str, test_kaynagi: str | None) -> dict | None:
+    """Kalan bir testin hangi birimi denediğinin tahmini (K7 sayımı için; tek atışta testlere karar veren adım yok).
+
+    Puan sırası: testin hem adında geçen hem çağırdığı birim > yalnızca adında geçen > yalnızca çağırdığı (çoğu
+    zaman hazırlık). Uç fonksiyonlarında istemcinin aynı yola isteği de çağrı sayılır (client.post("/posts")).
+    Eşitlikte başka bir adayın parantezleri içinde kalmayan çağrı (f(g(x))'te f), test dosyasının adı
+    (tests/test_posts.py ↔ app/posts.py), sınıf adı ve (adda geçenlerde) daha uzun ad öne geçer.
+    Hâlâ eşitse tahmin yapılmaz (None).
+    """
+    dosya, ad = anahtar_coz(test_anahtari)
+    test_kok = re.sub(r"^test_|(\.test|\.spec)?\.[a-z]+$", "", dosya.rsplit("/", 1)[-1])
+    kaynak = test_kaynagi or ""
+    bulunan = []
+    for b in harita["birimler"]:
+        if b["tur"] == "sinif" or not b.get("hedef", True) or not b.get("test_edilebilir", True):
+            continue
+        rota = _rota_deseni(b.get("dekoratorler") or [])
+        araliklar = _cagri_araliklari(kaynak, b["ad"])
+        rota_cagrisi = rota is not None and rota.search(kaynak) is not None
+        adinda = _ad_gecer_mi(b["ad"], ad)
+        if araliklar or rota_cagrisi or adinda:
+            bulunan.append((b, araliklar, rota_cagrisi, adinda))
+    adaylar = []
+    for b, araliklar, rota_cagrisi, adinda in bulunan:
+        cagri = bool(araliklar) or rota_cagrisi
+        katman = 3 if cagri and adinda else (2 if adinda else 1)
+        diger = [a for x, ar, _, _ in bulunan if x is not b for a in ar]
+        dis = rota_cagrisi or any(not any(bas < k < son for bas, son in diger) for k, _ in araliklar)
+        modul_kok = b["dosya"].rsplit("/", 1)[-1].rsplit(".", 1)[0]
+        sinif = b["tam_ad"].rsplit(".", 1)[0] if "." in b["tam_ad"] else None
+        sinif_var = bool(sinif) and (_ad_gecer_mi(sinif, ad) or sinif in kaynak)
+        # Uzun ad yalnızca adda geçenler arasında öne geçer (create_post ile post); iki farklı çağrı eşit kalır
+        adaylar.append(((katman, dis, modul_kok.lower() == test_kok.lower(), sinif_var, len(b["ad"]) if adinda else 0), b))
+    if not adaylar:
+        return None
+    adaylar.sort(key=lambda x: x[0], reverse=True)
+    if len(adaylar) > 1 and adaylar[0][0] == adaylar[1][0]:
+        return None
+    b = adaylar[0][1]
+    return {"birim": b["id"], "dosya": b["dosya"], "satir": (b.get("govde_satirlari") or b["satirlar"])[0]}
 
 
 def _gunluk_hatasi(sonuc: dict) -> str:
@@ -245,13 +346,20 @@ class Dogrulayici:
             k = self.calistir(kapsama_dosyalari, "son-kapsama")
             kapsama = (k.get("ozet") or {}).get("kapsama")
         vaka = {k: v["vaka"] for k, v in listeler[-1].items()} if listeler else {}
+        cikarilan = []
+        for k, m in sorted(cozulmemis.items()):
+            dosya, ad = anahtar_coz(k)
+            # Hangi birimi denediği tahmini: K7'de karar verilmeden kalan testler de sayılabilsin (tek atış)
+            kaynak = yardimcilarla(dosyalar[dosya], fonksiyon_kaynagi(dosyalar[dosya], ad)) if dosya in dosyalar else None
+            hedef = test_hedefi(self.harita, k, kaynak)
+            cikarilan.append({"test": k, "mesaj": m, **({"birim_tahmini": True, **hedef} if hedef else {})})
         return {
             "dogrulandi": bool(gecerli),
             "dosyalar": son_dosyalar,
             "gecen": sorted(gecen),
             "olasi_hata": sorted(oh_teyit),
             "kararsiz": sorted(kararsiz),
-            "cozulmemis_cikarilan": [{"test": k, "mesaj": m} for k, m in sorted(cozulmemis.items())],
+            "cozulmemis_cikarilan": cikarilan,
             "vaka": vaka,
             "kapsama": kapsama_oranlari(self.harita, kapsama),
             "kapsama_ozeti": kapsama,

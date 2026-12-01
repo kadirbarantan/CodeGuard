@@ -9,7 +9,9 @@ Nerede kullanılır (K4, K9):
 - Doğrula: sandbox'ın bulduğu kapsanmayan satırlar haritadaki birim ve dallara bağlanır (geri_bildirim.py).
 - Kod Yorumu sekmesi: birim, dal, hata yolu ve risk bilgisinin deterministik kısmı buradan gelir (K21).
 
-Şimdilik yalnızca Python okunur. Diğer dillerin dosyaları "diger_dil" listesine yazılır (K5).
+Okunan diller: Python (python.py) ve JavaScript/TypeScript (javascript.py); ikisi aynı çıktı biçimini üretir.
+Birim kimliği her dilde `göreli/yol::TamAd` (belge 29). Seçilen dilin dışındaki dosyalar "diger_dil" listesine
+yazılır (K5).
 """
 from __future__ import annotations
 
@@ -17,6 +19,8 @@ from pathlib import Path, PurePosixPath
 
 from app.calistirma.yukleme import HARIC
 
+from . import javascript
+from .javascript import JsCozucu, JsDosyasi, kaynak_disi_mi
 from .python import STANDART_KUTUPHANE, PythonDosyasi, _Cozucu
 
 SURUM = 1
@@ -30,7 +34,7 @@ DIL_UZANTILARI = {
     ".java": "Java", ".kt": "Kotlin", ".go": "Go", ".rb": "Ruby", ".swift": "Swift",
     ".c": "C", ".h": "C", ".cpp": "C++", ".hpp": "C++", ".rs": "Rust", ".dart": "Dart",
 }
-OKUNAN_DILLER = {"python": ("Python", (".py",))}
+OKUNAN_DILLER = {"python": ("Python", (".py",)), "js": ("JavaScript/TypeScript", javascript.UZANTILAR)}
 EN_BUYUK_DOSYA = 1024 * 1024  # bundan büyük dosyalar (çoğunlukla üretilmiş kod) okunmaz
 
 # K1: bu modülleri kullanan birimler birim testine uygun sayılmaz (motor ya da grafik arayüz bağımlı)
@@ -42,6 +46,12 @@ MOTOR_MODULLERI = {
     "panda3d": "Panda3D (oyun motoru)",
     "kivy": "Kivy (mobil ve masaüstü arayüz)",
     "tkinter": "Tkinter (masaüstü arayüz)",
+    # JS/TS
+    "phaser": "Phaser (oyun motoru)",
+    "pixi.js": "PixiJS (2D grafik)",
+    "three": "three.js (3D grafik)",
+    "@babylonjs/core": "Babylon.js (oyun motoru)",
+    "electron": "Electron (masaüstü arayüz)",
 }
 
 # Risk (ilk sürüm, ölçümle ayarlanacak): puan = dal sayısı + hata yolu sayısı + kullandığı dış modül sayısı.
@@ -76,7 +86,7 @@ def harita_cikar(kok: Path | str, dil: str = "python", hedefler: list[str] | Non
     """Projenin Kod Haritası.
 
     kok       projenin klasörü (ör. YUKLEME_KLASORU/<run_id>/kaynak)
-    dil       seçilen dil; şimdilik yalnızca "python"
+    dil       seçilen dil: "python" ya da "js" (JavaScript/TypeScript)
     hedefler  yalnızca bu dosyalar test hedefidir (GitHub'dan seçilenler, belge 22). Verilmezse hepsi hedeftir.
               Hedef olmayan dosyalar da okunur (bağımlılıklar için) ama "hedef": false işaretlenir.
     """
@@ -84,13 +94,21 @@ def harita_cikar(kok: Path | str, dil: str = "python", hedefler: list[str] | Non
     if not kok.is_dir():
         raise HaritaHatasi(f"Klasör bulunamadı: {kok}")
     if dil not in OKUNAN_DILLER:
-        raise HaritaHatasi(f"Kod Haritası şimdilik yalnızca Python okuyor (istenen: {dil}).")
+        raise HaritaHatasi(f"Kod Haritası bu dili okumuyor: {dil} (okunanlar: {', '.join(OKUNAN_DILLER)}).")
     dil_adi, uzantilar = OKUNAN_DILLER[dil]
 
     tum = _dosyalari_bul(kok)
-    okunacak = [y for y in tum if PurePosixPath(y).suffix in uzantilar]
+    okunacak, atlanan = [], []
+    for yol in tum:
+        if PurePosixPath(yol).suffix not in uzantilar:
+            continue
+        # JS/TS: testler, derleme çıktıları ve ayar dosyaları birim değildir (sandbox'taki kapsama dışıyla aynı)
+        if dil == "js" and (neden := kaynak_disi_mi(yol)):
+            atlanan.append({"yol": yol, "neden": neden})
+            continue
+        okunacak.append(yol)
     hedef_kumesi = set(hedefler) if hedefler is not None else None
-    diger_dil, atlanan = [], []
+    diger_dil = []
     for yol in tum:
         uzanti = PurePosixPath(yol).suffix
         if uzanti in DIL_UZANTILARI and uzanti not in uzantilar:
@@ -99,14 +117,17 @@ def harita_cikar(kok: Path | str, dil: str = "python", hedefler: list[str] | Non
                 "neden": f"{DIL_UZANTILARI[uzanti]}; seçilen dil {dil_adi} olduğu için birim analizine girmedi.",
             })
 
-    cozucu = _Cozucu(set(okunacak))
-    okunanlar: list[PythonDosyasi] = []
+    if dil == "js":
+        cozucu, okuyucu, standart = JsCozucu(set(okunacak)), JsDosyasi, javascript.STANDART_KUTUPHANE
+    else:
+        cozucu, okuyucu, standart = _Cozucu(set(okunacak)), PythonDosyasi, STANDART_KUTUPHANE
+    okunanlar: list[PythonDosyasi | JsDosyasi] = []
     for yol in okunacak:
         dosya_yolu = kok / yol
         if dosya_yolu.stat().st_size > EN_BUYUK_DOSYA:
             atlanan.append({"yol": yol, "neden": "1 MB'tan büyük; muhtemelen üretilmiş kod, okunmadı."})
             continue
-        okunanlar.append(PythonDosyasi(yol, dosya_yolu.read_bytes(), cozucu))
+        okunanlar.append(okuyucu(yol, dosya_yolu.read_bytes(), cozucu))
 
     # Bütün dosyalar okununca bağımlılıkları çöz
     tanimlar = {d.yol: {b["tam_ad"] for b in d.birimler} for d in okunanlar}
@@ -155,7 +176,7 @@ def harita_cikar(kok: Path | str, dil: str = "python", hedefler: list[str] | Non
             "test_edilemeyen": sum(1 for b in islevler if not b["test_edilebilir"]),
             "risk": {s: sum(1 for b in islevler if b["risk"] == s) for s in ("yuksek", "orta", "dusuk")},
             "dis_moduller": sorted({m for b in islevler for m in b["dis_moduller"]}),
-            "standart_disi_moduller": sorted({m for b in islevler for m in b["dis_moduller"] if m not in STANDART_KUTUPHANE}),
+            "standart_disi_moduller": sorted({m for b in islevler for m in b["dis_moduller"] if m not in standart}),
         },
         "dosyalar": dosyalar,
         "birimler": birimler,

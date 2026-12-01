@@ -69,6 +69,13 @@ python araclar/sandbox_dene.py ornekler/blog-api sandbox/python/guvenlik-testler
 
 İlki 31 test çalıştırır, bilinen 6 hata yüzünden 6'sı kalır (`ornekler/README.md`). İkincisinde 8 testin hepsi geçmelidir.
 
+JS/TS imajı (Node 22, Jest; birim ajanına bağlanması 2–3.12):
+
+```bash
+docker build -t codeguard-sandbox-js:1 sandbox/js              # imajı kur (bir kez)
+python araclar/sandbox_dene.py sandbox/js/guvenlik-testleri sandbox/js/guvenlik-testleri --dil js
+```
+
 ## Kod Haritası (test motoru, Faz 3)
 
 Kodu çalıştırmadan okur (tree-sitter) ve her fonksiyon, metot ve sınıf için bir kart çıkarır: imza, satırlar, belge metni, dallar, hata yolları, bağımlılıklar, risk (K4). Docker gerekmez.
@@ -78,6 +85,7 @@ python araclar/kod_haritasi_dene.py ornekler/blog-api                 # özet ve
 python araclar/kod_haritasi_dene.py ornekler/blog-api --ajan          # Planlayıcı ajanın göreceği metin
 python araclar/kod_haritasi_dene.py ornekler/blog-api --birim app/posts.py::create_post   # bir birimin kaynağı
 python araclar/sandbox_dene.py ornekler/blog-api ornekler/blog-api-referans-testler --geri-bildirim
+python araclar/kod_haritasi_dene.py ../frontend/src --dil js       # JavaScript/TypeScript okuyucusu
 ```
 
 Sonuncusu sandbox sonucunu haritayla birleştirir: "satır 42-43 çalışmadı" yerine "`list_posts`: `except ValueError` hiç tetiklenmedi; bu yol 400 döndürüyor" der. Ajan bir sonraki turda bunu görür.
@@ -90,6 +98,7 @@ Planlayıcı → Test Yazıcı → Doğrulayıcı döngüsü (LangGraph, K9): Pl
 python araclar/ajan_dene.py ornekler/blog-api --sahte    # API anahtarı olmadan, önceden yazılmış yanıtlarla (akışı dener)
 python araclar/gemini_dene.py                            # Gemini bağlantısı (1 istek)
 python araclar/ajan_dene.py ornekler/blog-api            # Gemini ile (.env: GEMINI_API_KEY, GEMINI_MODEL)
+python araclar/ajan_dene.py ornekler/blog-api --tek-atis # K7 karşılaştırması: tek tur, geri bildirim ve düzeltme yok
 ```
 
 - Gemini anahtarı: Google AI Studio → Get API key. `.env`'e `GEMINI_API_KEY=` satırı olarak yazılır; commit edilmez, kimseyle paylaşılmaz.
@@ -134,7 +143,7 @@ araclar/
 ├── ajan_dene.py       birim ajanını bir projede çalıştırır (--sahte: anahtarsız)
 └── gemini_dene.py     Gemini anahtarını ve bağlantısını dener
 ornekler/              hataları önceden bilinen örnek projeler (blog-api), referans testleri, bilinen hata listesi, sahte ajan senaryosu
-sandbox/               sandbox imajları (python/: Dockerfile, araçlar, kapsayıcı içi betik)
+sandbox/               sandbox imajları (python/ ve js/: Dockerfile, araçlar, kapsayıcı içi betik)
 app/
 ├── main.py            FastAPI uygulaması, CORS, /saglik; açılışta yarım kalan testleri kapatır
 ├── ayarlar.py         .env okuma
@@ -170,7 +179,7 @@ app/
 │                      dört fonksiyon __init__.py'de: desteklenmiyor, hazirlik_eksigi, arayuz_testi, arayuz_raporu)
 ├── analiz/            Kod Haritası ve Standardizasyon Katmanı (Faz 3)
 │   ├── standart.py    JUnit / Cobertura çıktılarını kısa özete çevirir
-│   ├── kod_haritasi/  Kod Haritası (K4): __init__.py ortak kısım, python.py Python okuyucusu (tree-sitter)
+│   ├── kod_haritasi/  Kod Haritası (K4): __init__.py ortak kısım, python.py ve javascript.py (JS/TS) okuyucuları (tree-sitter)
 │   └── geri_bildirim.py  kapsamayı haritayla birleştirip ajana Türkçe geri bildirim üretir
 └── auth/
     ├── eposta.py      /auth/kayit, /auth/giris
