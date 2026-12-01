@@ -1,7 +1,7 @@
 """Birim ajanının sonucunu sitenin rapor biçimine çevirir (belge 27; docs/api-sozlesmesi.md bölüm 2.3).
 
 Biçim frontend/src/mock/report.js ile aynıdır; sahte motorun ürettiği raporun yerini alır.
-Şimdilik yalnızca Python + Birim testi olduğu için arayüz alanları (akislar, sayfalar, etkilesim) boş gelir.
+Birim testi (Python ya da JS/TS) tek başına seçildiğinde arayüz alanları (akislar, sayfalar, etkilesim) boş gelir.
 
 - Kod Yorumu: dal, hata yolu, bağımlılık ve risk Kod Haritası'ndan (tree-sitter). Proje, dosya ve birim açıklamaları ile
   risk gerekçeleri İçgörü Ajanı'ndan (app/motor/icgoru.py, tek istek); o yoksa kodun belge metinlerinden (docstring).
@@ -54,7 +54,7 @@ def _risk_nedeni(birim: dict) -> str | None:
 
 
 HTTP_YONTEMLERI = {"get", "post", "put", "patch", "delete"}
-# @router.post("/posts") gibi uç nokta dekoratörü
+# @router.post("/posts") gibi uç nokta dekoratörü (Express'te router.get('/yazilar/:id'))
 UC_DEKORATORU = re.compile(r"^\w+\.(get|post|put|patch|delete)\(\s*[\"']([^\"']+)[\"']")
 
 
@@ -70,9 +70,15 @@ def _adres(dugum: ast.AST) -> str | None:
 
 
 def _test_cagrilari(test_dosyalari: list[dict]) -> list[tuple[str, set[str], set[tuple[str, str]]]]:
-    """Her test fonksiyonu için (adı, gövdesinde çağrılan adlar, TestClient istekleri). Birim başına test sayısı için."""
+    """Her test fonksiyonu için (adı, gövdesinde çağrılan adlar, TestClient istekleri). Birim başına test sayısı için.
+    JS/TS test dosyalarında aynı bilgi denetim_js.cagri_ozeti'nden (supertest istekleri dahil)."""
     testler = []
     for f in test_dosyalari:
+        if not f["yol"].endswith(".py"):
+            from app.motor.birim import denetim_js  # tree-sitter yalnızca JS raporunda gerekir
+
+            testler += denetim_js.cagri_ozeti(f["kod"], f["yol"])
+            continue
         try:
             agac = ast.parse(f["kod"])
         except SyntaxError:
@@ -95,7 +101,7 @@ def _uc_kaliplari(birim: dict) -> list[tuple[str, re.Pattern]]:
     kaliplar = []
     for dekorator in birim.get("dekoratorler", []):
         if m := UC_DEKORATORU.match(dekorator):
-            yol = re.sub(r"\\\{[^}]*\\\}", "[^/]+", re.escape(m.group(2).rstrip("/") or "/"))
+            yol = re.sub(r"\\\{[^}]*\\\}|:[A-Za-z_]\w*", "[^/]+", re.escape(m.group(2).rstrip("/") or "/"))
             kaliplar.append((m.group(1), re.compile(f"^{yol}/?$")))
     return kaliplar
 
@@ -120,6 +126,8 @@ def kod_yorumu(harita: dict, sonuc: dict, proje: str, yorum: dict | None = None)
     birimler = {b["id"]: b for b in harita["birimler"]}
     testler = _test_cagrilari(sonuc.get("test_dosyalari", []))
     y = yorum or {"ozet": "", "dosyalar": {}, "birimler": {}}
+    js = harita.get("dil") == "js"
+    dil_adi, belge_adi = ("JavaScript / TypeScript", "JSDoc") if js else ("Python", "docstring")
     dosyalar = []
     for d in harita["dosyalar"]:
         islevler = [birimler[i] for i in d["birimler"] if i in birimler and birimler[i]["tur"] != "sinif"]
@@ -135,7 +143,7 @@ def kod_yorumu(harita: dict, sonuc: dict, proje: str, yorum: dict | None = None)
                 "imza": b["imza"],
                 "satir": b["satirlar"],
                 "aciklama": yb.get("aciklama") or _belge_metni(b.get("belge"))
-                or "Belge metni (docstring) yok; ne yaptığı yalnızca koddan anlaşılıyor.",
+                or f"Belge metni ({belge_adi}) yok; ne yaptığı yalnızca koddan anlaşılıyor.",
                 "dallar": len(b.get("dallar", [])),
                 "hataYollari": [h["ozet"] for h in b.get("hata_yollari", [])],
                 "bagimliliklar": [x.split("::")[-1] for x in b.get("bagimliliklar", [])],
@@ -146,7 +154,8 @@ def kod_yorumu(harita: dict, sonuc: dict, proje: str, yorum: dict | None = None)
             })
         dosyalar.append({
             "yol": d["yol"],
-            "ozet": y["dosyalar"].get(d["yol"]) or _belge_metni(d.get("belge")) or "Dosyanın belge metni (docstring) yok.",
+            "ozet": (y["dosyalar"].get(d["yol"]) or _belge_metni(d.get("belge"))
+                     or f"Dosyanın belge metni ({belge_adi}) yok."),
             "birimler": kartlar,
         })
     toplam = sum(len(d["birimler"]) for d in dosyalar)
@@ -155,8 +164,8 @@ def kod_yorumu(harita: dict, sonuc: dict, proje: str, yorum: dict | None = None)
         # Açıklamaların kaynağı: "llm" = İçgörü Ajanı · "harita" = kodun belge metinleri (yapay zekâ yok).
         # Site alttaki notu buna göre yazar.
         "kaynak": "llm" if yorum else "harita",
-        "ozet": y["ozet"] or f"{proje}: {len(dosyalar)} Python dosyasında {toplam} fonksiyon ve metot. Açıklamalar kodun kendi "
-                "belge metinlerinden (docstring) alındı; dal, hata yolu, bağımlılık ve risk Kod Haritası'ndan.",
+        "ozet": y["ozet"] or f"{proje}: {len(dosyalar)} {dil_adi} dosyasında {toplam} fonksiyon ve metot. Açıklamalar kodun "
+                f"kendi belge metinlerinden ({belge_adi}) alındı; dal, hata yolu, bağımlılık ve risk Kod Haritası'ndan.",
         "testSirasi": f"Planlayıcı ajan: {sira}" if sira else "Planlayıcı ajan testlere yüksek riskli birimlerden başladı.",
         "digerDil": harita.get("diger_dil", []),
         "dosyalar": dosyalar,

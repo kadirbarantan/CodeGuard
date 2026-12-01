@@ -1,0 +1,17 @@
+{
+  "units": [
+    {"unit": "src/tarife.js::ucretHesapla", "priority": 1, "scenarios": ["15 dakikanın altı ücretsiz", "tam 15 dakika ücretsiz (belge: 15 dahil)", "her başlamış saat tam sayılır: 61 dakika 2 saat", "günde en fazla 8 saatlik ücret", "30 saat = 8 + 6 saatlik ücret", "gece girişinde %25 indirim", "negatif ya da sayı olmayan süre → RangeError"]},
+    {"unit": "src/otopark.js::Otopark.aracGir", "priority": 1, "scenarios": ["araç alınır, true döner, plaka tek biçime getirilir", "geçersiz plaka → TypeError", "aynı plaka ikinci kez → Error", "dolu otoparka (araç sayısı = kapasite) araç alınmaz, false döner"]},
+    {"unit": "src/otopark.js::Otopark.aracCik", "priority": 1, "scenarios": ["ücret süreye göre hesaplanır, araç çıkar", "boşluklu ve küçük harfli plaka girişteki gibi bulunur", "gece girişinde gece tarifesi", "içeride olmayan araç → 'Araç bulunamadı'"]},
+    {"unit": "src/abonelik.js::indirimOrani", "priority": 2, "scenarios": ["yok 0, aylık 0.2, yıllık 0.35", "bilinmeyen abonelik → RangeError"]},
+    {"unit": "src/abonelik.js::indirimliUcret", "priority": 2, "scenarios": ["aboneliksiz ücret değişmez", "aylık %20 indirim", "kuruşa yuvarlanır: 45 TL yıllıkta 29,25", "negatif ücret → RangeError"]},
+    {"unit": "src/plaka.js::plakaGecerliMi", "priority": 2, "scenarios": ["geçerli plakalar (boşluklu, küçük harfli)", "il kodu sınırları: 01 ve 81 geçerli, 00 ve 82 geçersiz", "biçime uymayan plaka false", "metin olmayan değerde hata fırlatmadan false"]},
+    {"unit": "src/zaman.js::dakikaFarki", "priority": 2, "scenarios": ["tam dakikalar", "başlamış dakika tam sayılır: 61 saniye 2 dakika", "tarih metni okunur", "okunamayan tarih → TypeError", "çıkış girişten önce → RangeError"]},
+    {"unit": "src/zaman.js::geceMi", "priority": 3, "scenarios": ["22.00 gece (dahil)", "06.59 gece", "07.00 gündüz (hariç)"]},
+    {"unit": "src/plaka.js::plakaDuzelt", "priority": 3, "scenarios": ["boşluk silinir, harf büyür", "metin olmayan değer → TypeError"]},
+    {"unit": "src/tarife.js::saatlikUcret", "priority": 3, "scenarios": ["her araç türünün ücreti", "bilinmeyen tür → TypeError"]},
+    {"unit": "src/otopark.js::Otopark.turSayisi", "priority": 3, "scenarios": ["türe göre sayım", "tür verilmezse bütün araçlar"]}
+  ],
+  "order_note": "Ücret hesabı ve araç giriş-çıkışı çok dallı ve belgelerinde sınır değerler var; önce onlar.",
+  "setup_note": "Her testte yeni bir Otopark nesnesi oluştur (beforeEach). Tarihleri new Date(yıl, ay, gün, saat, dakika) ile sabit ver."
+}

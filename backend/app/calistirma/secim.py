@@ -12,8 +12,9 @@ TUR_SIRASI = ["birim", "arayuz", "kullanilabilirlik", "erisilebilirlik"]
 Tur = Literal["birim", "arayuz", "kullanilabilirlik", "erisilebilirlik"]
 # Şimdilik yalnızca Web aktif; diğer alanlar sitede "Yakında" olarak görünür (belge 06)
 AKTIF_ALANLAR = {"web"}
-# Sunucuda hazır duran örnek projeler ("Örnek projeyle dene")
-ORNEK_PROJELER = {"blog-api": "python"}
+# Sunucuda hazır duran örnek projeler ("Örnek projeyle dene"). otopark: JS birim testinin geliştirme projesi;
+# site şimdilik yalnızca blog-api'yi gösterir, otopark API'den ({"ornek": "otopark"}) denenir.
+ORNEK_PROJELER = {"blog-api": "python", "otopark": "js"}
 
 
 class SecimHatasi(ValueError):

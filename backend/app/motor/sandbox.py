@@ -52,7 +52,7 @@ DILLER = {
     "python": Dil("python", "codeguard-sandbox-python:1", "sandbox/python", ("requirements.txt", "pyproject.toml"),
                   "codeguard-pip-onbellek", "/home/sandbox/.cache/pip"),
     # JS/TS: testler projenin içindeymiş gibi bağlanır (/proje/tests), node_modules /proje/node_modules'tadır
-    "js": Dil("js", "codeguard-sandbox-js:1", "sandbox/js", ("package.json",),
+    "js": Dil("js", "codeguard-sandbox-js:2", "sandbox/js", ("package.json",),
               "codeguard-npm-onbellek", "/home/sandbox/.npm"),
 }
 IMAJ = DILLER["python"].imaj  # eski adlar (Python)
@@ -316,7 +316,7 @@ class Oturum:
             ortam=ortam,
         )
         sonuc["test"] = test
-        sonuc["ozet"] = ozetle(cikti)
+        sonuc["ozet"] = ozetle(cikti, kaynak=self.kaynak)
         if test["zaman_asimi"]:
             sonuc["durum"] = "zaman_asimi"
         elif test["bellek_asimi"]:

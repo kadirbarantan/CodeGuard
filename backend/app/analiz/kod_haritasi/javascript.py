@@ -249,6 +249,67 @@ def importlari_oku(kok: Node, yol: str, cozucu: JsCozucu) -> tuple[list[dict], d
     return liste, tablo
 
 
+def disa_aktarimlari_oku(kok: Node) -> dict:
+    """Dosyanın dışa aktardıkları: testler yalnızca bunlara erişebilir (Python'daki gibi her ada değil).
+
+    {"tur": "esm" | "cjs" | None, "adlar": [adlı dışa aktarımlar], "varsayilan": ad | "default" | None}
+    esm: export / import kullanıyor; cjs: module.exports / exports. Hiçbiri yoksa tur None.
+    """
+    tur, adlar, varsayilan = None, [], None
+
+    def ekle(ad: str | None) -> None:
+        if ad and ad not in adlar:
+            adlar.append(ad)
+
+    for d in kok.named_children:
+        if d.type == "import_statement" and tur is None:
+            tur = "esm"
+        elif d.type == "export_statement":
+            tur = "esm"
+            varsayilan_mi = any(c.type == "default" for c in d.children)
+            bildirim, deger = d.child_by_field_name("declaration"), d.child_by_field_name("value")
+            if bildirim is not None:
+                if bildirim.type in ("lexical_declaration", "variable_declaration"):
+                    for b in (c for c in bildirim.named_children if c.type == "variable_declarator"):
+                        ekle(_metin(b.child_by_field_name("name")))
+                elif varsayilan_mi:
+                    varsayilan = _metin(bildirim.child_by_field_name("name")) or "default"
+                else:
+                    ekle(_metin(bildirim.child_by_field_name("name")))
+            elif deger is not None:
+                varsayilan = (_metin(deger) if deger.type == "identifier"
+                              else _metin(deger.child_by_field_name("name")) or "default")
+            for liste in (c for c in d.named_children if c.type == "export_clause"):
+                for ozel in (c for c in liste.named_children if c.type == "export_specifier"):
+                    ad = _metin(ozel.child_by_field_name("alias")) or _metin(ozel.child_by_field_name("name"))
+                    if ad == "default":
+                        varsayilan = _metin(ozel.child_by_field_name("name"))
+                    else:
+                        ekle(ad)
+        elif d.type == "expression_statement" and d.named_children and d.named_children[0].type == "assignment_expression":
+            atama = d.named_children[0]
+            sol, sag = _metin(atama.child_by_field_name("left")), atama.child_by_field_name("right")
+            if sag is None:
+                continue
+            if sol in ("module.exports", "exports"):
+                tur = "cjs"
+                if sag.type == "object":
+                    for oge in sag.named_children:
+                        if oge.type == "shorthand_property_identifier":
+                            ekle(_metin(oge))
+                        elif oge.type in ("pair", "method_definition"):
+                            anahtar = oge.child_by_field_name("key") or oge.child_by_field_name("name")
+                            ekle(_dizgi(anahtar) or _metin(anahtar))
+                elif sag.type == "identifier":
+                    varsayilan = _metin(sag)
+                else:
+                    varsayilan = _metin(sag.child_by_field_name("name")) or "default"
+            elif (eslesme := re.fullmatch(r"(?:module\.)?exports\.([A-Za-z_$][\w$]*)", sol)):
+                tur = "cjs"
+                ekle(eslesme.group(1))
+    return {"tur": tur, "adlar": adlar, "varsayilan": varsayilan}
+
+
 # ── Birimin içi ──────────────────────────────────────────────────────────
 
 class _Govde:
@@ -422,6 +483,7 @@ class JsDosyasi:
         self.satir_sayisi = kaynak.count(b"\n") + (0 if kaynak.endswith(b"\n") or not kaynak else 1)
         self.belge = self._dosya_belgesi()
         self.importlar, self.ad_tablosu = importlari_oku(self.kok, yol, cozucu)
+        self.disa_aktarim = disa_aktarimlari_oku(self.kok)
         self.birimler: list[dict] = []
         self._tanimlar: list[tuple[dict, Node]] = []  # (birim, fonksiyon ya da sınıf düğümü)
         self._kapsam(self.kok, ust=None, ust_duzey=True)

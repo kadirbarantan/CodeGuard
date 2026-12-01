@@ -18,11 +18,16 @@ ajana hiç dönmez. Testler bir kez yazılır ve bir kez doğrulanır; düzeltme
 Ajanlar yalnızca istemde verilenleri görür (K4): Planlayıcı Kod Haritası'nı, Test Yazıcı planlanan birimlerin
 kaynağını, mevcut testleri ve geri bildirimi. Doğrulama deterministiktir; LLM tahmine değil sandbox'ın gerçek
 çıktısına dayanır.
+
+Dil haritadan gelir (Python ya da JS/TS): istemler, araçların örnekleri, test dosyası yolu kuralı ve test adları
+(Python "TestSinif::test_x", Jest "describe › test") dile göre seçilir; graf ve döngü kuralları aynıdır.
 """
 from __future__ import annotations
 
 import difflib
 import logging
+import posixpath
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, TypedDict
@@ -31,7 +36,8 @@ from langgraph.graph import END, START, StateGraph
 
 from app.analiz.kod_haritasi import birim_kaynagi
 from app.motor.birim import istemler
-from app.motor.birim.araclar import KAYNAK_ARACI, PLAN_ARACI, YAZMA_ARACI
+from app.motor.birim import denetim_js
+from app.motor.birim.araclar import kaynak_araci, plan_araci, yazma_araci
 from app.motor.birim.denetim import ayni_test_mi, dosyayi_denetle, fonksiyon_kaynagi, fonksiyonu_koy, test_adlari, yol_duzelt
 from app.motor.birim.dogrulayici import Dogrulayici, anahtar, anahtar_coz
 from app.motor.llm import Durduruldu, LLMHatasi, LLMIstemcisi, Yanit
@@ -90,6 +96,14 @@ class Baglam:
     def birimler(self) -> dict[str, dict]:
         return {b["id"]: b for b in self.harita["birimler"]}
 
+    @property
+    def dil(self) -> str:
+        return self.harita.get("dil", "python")
+
+    @property
+    def kosucu(self) -> str:
+        return "Jest" if self.dil == "js" else "pytest"
+
     def test_edilebilirler(self) -> list[dict]:
         return [b for b in self.harita["birimler"] if b["tur"] != "sinif" and b.get("hedef") and b.get("test_edilebilir")]
 
@@ -105,13 +119,19 @@ class Baglam:
 
 # ── Yardımcılar ──────────────────────────────────────────────────────────
 
+_JS_UZANTILARI = (".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts")
+
+
 def _modul_yolu(modul: str) -> list[str]:
-    """"kutuphane.ceza" ya da "kutuphane/ceza" → olası dosya yolları (model birimi modül adıyla da yazabiliyor)."""
+    """"kutuphane.ceza" ya da "kutuphane/ceza" → olası dosya yolları (model birimi modül adıyla da yazabiliyor).
+    JS'te uzantısız yol: "src/otopark" → src/otopark.js, src/otopark.ts, src/otopark/index.js …"""
     modul = modul.strip().replace("\\", "/")
-    if modul.endswith(".py"):
-        return [modul]
+    if modul.endswith(".py") or modul.endswith(_JS_UZANTILARI):
+        return [modul.removeprefix("./")]
     yol = modul.replace(".", "/") if "/" not in modul else modul
-    return [yol + ".py", yol + "/__init__.py"]
+    js = yol.removeprefix("./")
+    return ([yol + ".py", yol + "/__init__.py"] + [js + u for u in _JS_UZANTILARI]
+            + [f"{js}/index{u}" for u in (".js", ".ts")])
 
 
 def _birim_bul(b: Baglam, metin: str) -> dict | None:
@@ -142,8 +162,49 @@ def birim_coz(birimler: dict[str, dict], metin: str) -> dict | None:
     return None
 
 
+def _js_adi(metin: str) -> str:
+    """Test adını karşılaştırma için düzene sokar: "A > b", "A::b", "A  ›  b" → "A › b"."""
+    return " ".join(re.sub(r"\s*(?:›|>|::)\s*", " › ", metin).split())
+
+
+def _js_test_bul(metin: str, dosyalar: dict[str, str]) -> str | None:
+    """JS test adını anahtara çevirir. Kabul edilenler: "tests/x.test.js::A › b", "A › b", "A > b", test.each'in somut
+    adı ("toplam › 3 + 4 = 7" → şablon), yalnızca test başlığı ("b") ya da Jest'in boşlukla birleşik tam adı ("A b")."""
+    metin = (metin or "").strip()
+    dosya_parcasi = ""
+    if "::" in metin:
+        on, _, son = metin.partition("::")
+        if on.endswith(_JS_UZANTILARI):
+            dosya_parcasi, metin = on.replace("\\", "/"), son
+    aranan = _js_adi(metin)
+    if not aranan:
+        return None
+    dosya_adlari = []
+    for yol, icerik in dosyalar.items():
+        if yol.endswith(".py") or (dosya_parcasi and posixpath.basename(yol) != posixpath.basename(dosya_parcasi)):
+            continue
+        dosya_adlari.append((yol, icerik, denetim_js.test_adlari(icerik, yol)))
+    for yol, _, adlar in dosya_adlari:  # 1) tam ad
+        for ad in adlar:
+            if _js_adi(ad) == aranan:
+                return anahtar(yol, ad)
+    for yol, icerik, _ in dosya_adlari:  # 2) test.each ya da döngüyle üretilmiş testin somut adı
+        ad = denetim_js.test_eslestirici(icerik, yol)(aranan)
+        if ad:
+            return anahtar(yol, ad)
+    for kosul in (lambda ad: _js_adi(ad).split(" › ")[-1] == aranan,  # 3) yalnızca test başlığı
+                  lambda ad: " ".join(_js_adi(ad).split(" › ")) == aranan):  # 4) Jest'in boşluklu tam adı
+        adaylar = [(yol, ad) for yol, _, adlar in dosya_adlari for ad in adlar if kosul(ad)]
+        if len(adaylar) == 1:
+            return anahtar(*adaylar[0])
+    return None
+
+
 def _test_bul(metin: str, dosyalar: dict[str, str]) -> str | None:
-    """Ajanın yazdığı test adını anahtara çevirir: "test_x", "TestA::test_x", "tests/test_posts.py::test_x" …"""
+    """Ajanın yazdığı test adını anahtara çevirir: "test_x", "TestA::test_x", "tests/test_posts.py::test_x" …
+    JS/TS test dosyalarında _js_test_bul."""
+    if any(not y.endswith(".py") for y in dosyalar):
+        return _js_test_bul(metin, dosyalar)
     metin = (metin or "").strip().split("[")[0]
     dosya_parcasi, _, ad = metin.rpartition("::") if "::" in metin else ("", "", metin)
     sinif = ""
@@ -195,7 +256,7 @@ def _yazimi_uygula(b: Baglam, yazmalar: list[dict], dosyalar: dict[str, str], ol
             if not isinstance(oge, dict):
                 continue
             ham_yol, icerik = str(oge.get("path", "")), oge.get("content")
-            yol = yol_duzelt(ham_yol)
+            yol = yol_duzelt(ham_yol, b.dil)
             if yol is None:
                 sonuc["gecersiz_yol"].append(ham_yol)
                 continue
@@ -228,9 +289,9 @@ def _yazimi_uygula(b: Baglam, yazmalar: list[dict], dosyalar: dict[str, str], ol
                 dosyalar[dosya] = onceki[dosya]
                 sonuc["kilit_geri_alinan"].append(k)
             continue
-        if ayni_test_mi(fonksiyon_kaynagi(dosyalar[dosya], ad), kilitli):
+        if ayni_test_mi(fonksiyon_kaynagi(dosyalar[dosya], ad, dosya), kilitli, dosya):
             continue
-        yeni = fonksiyonu_koy(dosyalar[dosya], ad, kilitli)
+        yeni = fonksiyonu_koy(dosyalar[dosya], ad, kilitli, dosya)
         if yeni is not None:
             dosyalar[dosya] = yeni
             sonuc["kilit_geri_alinan"].append(k)
@@ -249,10 +310,10 @@ def _yazimi_uygula(b: Baglam, yazmalar: list[dict], dosyalar: dict[str, str], ol
         if k in olasi_hatalar or k in isaretlenecek:
             continue
         dosya, ad = anahtar_coz(k)
-        eski = fonksiyon_kaynagi(onceki[dosya], ad) if dosya in onceki else None
+        eski = fonksiyon_kaynagi(onceki[dosya], ad, dosya) if dosya in onceki else None
         if eski is None:
             continue
-        if ayni_test_mi(fonksiyon_kaynagi(dosyalar[dosya], ad) if dosya in dosyalar else None, eski):
+        if ayni_test_mi(fonksiyon_kaynagi(dosyalar[dosya], ad, dosya) if dosya in dosyalar else None, eski, dosya):
             continue
         if k in gerekceler:
             sonuc["duzeltilen"].append({"test": k, "gerekce": gerekceler[k], "tur": tur})
@@ -260,7 +321,7 @@ def _yazimi_uygula(b: Baglam, yazmalar: list[dict], dosyalar: dict[str, str], ol
         if dosya not in dosyalar:
             dosyalar[dosya] = onceki[dosya]
         else:
-            yeni = fonksiyonu_koy(dosyalar[dosya], ad, eski)
+            yeni = fonksiyonu_koy(dosyalar[dosya], ad, eski, dosya)
             if yeni is None:
                 continue
             dosyalar[dosya] = yeni
@@ -278,11 +339,11 @@ def _yazimi_uygula(b: Baglam, yazmalar: list[dict], dosyalar: dict[str, str], ol
             if not isinstance(satir, int) or satir <= 0:
                 satir = (birim.get("govde_satirlari") or birim["satirlar"])[0] if birim else None
             dosya, ad = anahtar_coz(k)
-            kod = fonksiyon_kaynagi(dosyalar[dosya], ad)
-            onceki_kod = fonksiyon_kaynagi(onceki[dosya], ad) if dosya in onceki else None
-            if k in kalanlar and onceki_kod and not ayni_test_mi(onceki_kod, kod):
+            kod = fonksiyon_kaynagi(dosyalar[dosya], ad, dosya)
+            onceki_kod = fonksiyon_kaynagi(onceki[dosya], ad, dosya) if dosya in onceki else None
+            if k in kalanlar and onceki_kod and not ayni_test_mi(onceki_kod, kod, dosya):
                 # Kalan test işaretlenirken değiştirilmiş: hatayı gösteren önceki hâli kilitlenir
-                yeni = fonksiyonu_koy(dosyalar[dosya], ad, onceki_kod)
+                yeni = fonksiyonu_koy(dosyalar[dosya], ad, onceki_kod, dosya)
                 if yeni is not None:
                     dosyalar[dosya], kod = yeni, onceki_kod
                     sonuc["kilit_geri_alinan"].append(k)
@@ -292,13 +353,13 @@ def _yazimi_uygula(b: Baglam, yazmalar: list[dict], dosyalar: dict[str, str], ol
                 "birim": birim["id"] if birim else str(oge.get("unit", ""))[:200],
                 "dosya": birim["dosya"] if birim else None,
                 "satir": satir,
-                "baslik": (str(oge.get("title") or "").strip() or ad.split("::")[-1])[:160],
+                "baslik": (str(oge.get("title") or "").strip() or ad.split("::")[-1].split(" › ")[-1])[:160],
                 "gerekce": str(oge.get("reason") or "").strip()[:1500],
                 "tur": tur,
                 "kod": kod,
             }
     # Testi gerçekten kalmayan işaretler düşer (ör. kilitlenemeyen, dosyadan çıkarılmış test)
-    mevcut = {anahtar(y, t) for y, i in dosyalar.items() for t in test_adlari(i)}
+    mevcut = {anahtar(y, t) for y, i in dosyalar.items() for t in test_adlari(i, y)}
     for k in [k for k in olasi_hatalar if k not in mevcut]:
         del olasi_hatalar[k]
     return sonuc
@@ -416,8 +477,14 @@ def _kaynak_birimleri(b: Baglam, durum: Durum) -> list[str]:
     return sonuc
 
 
+_YOL_KURALI = {
+    "python": "yalnızca tests/test_<ad>.py ve tests/conftest.py yazılabilir",
+    "js": "yalnızca tests/<ad>.test.js yazılabilir; TypeScript projede tests/<ad>.test.ts",
+}
+
+
 def _reddedilen_metni(reddedilenler: list[dict], dosya_retleri: list[dict], gecersiz_yol: list[str],
-                      kilit_geri_alinan: list[str] = (), kalan_geri_alinan: list[str] = ()) -> str:
+                      kilit_geri_alinan: list[str] = (), kalan_geri_alinan: list[str] = (), dil: str = "python") -> str:
     satirlar = []
     if kalan_geri_alinan:
         satirlar.append("Kalan şu testleri gerekçe yazmadan değiştirdin ya da sildin; eski hâllerine döndürüldü: " + ", ".join(kalan_geri_alinan)
@@ -432,7 +499,7 @@ def _reddedilen_metni(reddedilenler: list[dict], dosya_retleri: list[dict], gece
         satirlar.append("Kaydedilmeyen dosyalar:")
         satirlar += [f"- {r['path']}: {r['neden']}" for r in dosya_retleri]
     if gecersiz_yol:
-        satirlar.append("Geçersiz yol (yalnızca tests/test_<ad>.py ve tests/conftest.py yazılabilir): " + ", ".join(gecersiz_yol))
+        satirlar.append(f"Geçersiz yol ({_YOL_KURALI.get(dil, _YOL_KURALI['python'])}): " + ", ".join(gecersiz_yol))
     return "\n".join(satirlar)
 
 
@@ -461,7 +528,7 @@ def analiz(b: Baglam, durum: Durum) -> Durum:
 
 def planla(b: Baglam, durum: Durum) -> Durum:
     b.kontrol()
-    konusma = b.istemci.konusma(AJAN_PLANLAYICI, istemler.PLANLAYICI_SISTEM, [PLAN_ARACI], tur=1)
+    konusma = b.istemci.konusma(AJAN_PLANLAYICI, istemler.planlayici_sistemi(b.harita), [plan_araci(b.dil)], tur=1)
     yanit = konusma.gonder(istemler.planlayici_mesaji(b.secim, b.harita, b.en_fazla_tur), zorunlu=["save_plan"])
     cagri = next((c for c in yanit.arac_cagrilari if c.ad == "save_plan"), None)
     edilebilir = {x["id"]: x for x in b.test_edilebilirler()}
@@ -511,20 +578,22 @@ def yaz(b: Baglam, durum: Durum) -> Durum:
     olasi_hatalar = {k: dict(v) for k, v in (durum.get("olasi_hatalar") or {}).items()}
     duzeltme = durum.get("duzeltme_hatalari") or []
     ice_aktarma = istemler.ice_aktarma_ozeti(b.harita)
-    onceki_test = sum(len(test_adlari(i)) for i in dosyalar.values())
+    onceki_test = sum(len(test_adlari(i, y)) for y, i in dosyalar.items())
     try:
         if duzeltme:
-            konusma = b.istemci.konusma(AJAN_YAZICI, istemler.yazici_sistemi(b.harita, kaynak_araci=False), [YAZMA_ARACI], tur=tur)
-            yanit = konusma.gonder(istemler.duzeltme_mesaji(duzeltme, dosyalar, ice_aktarma), zorunlu=["write_tests"])
+            konusma = b.istemci.konusma(AJAN_YAZICI, istemler.yazici_sistemi(b.harita, kaynak_araci=False),
+                                        [yazma_araci(b.dil)], tur=tur)
+            yanit = konusma.gonder(istemler.duzeltme_mesaji(duzeltme, dosyalar, ice_aktarma, b.kosucu),
+                                   zorunlu=["write_tests"])
         else:
             kaynaklar, _, eksik = istemler.kaynak_paketi(b.kaynak, b.harita, _kaynak_birimleri(b, durum))
             # Bütün kaynak istemde varsa get_source verilmez: ajan istek harcamadan doğrudan yazar
-            araclar = [KAYNAK_ARACI, YAZMA_ARACI] if eksik else [YAZMA_ARACI]
+            araclar = [kaynak_araci(b.dil), yazma_araci(b.dil)] if eksik else [yazma_araci(b.dil)]
             dogrulama = durum.get("dogrulama") or {}
             sorunlar = durum.get("yazim_sorunlari") or {}
             reddedilen_metni = _reddedilen_metni(durum.get("reddedilenler") or [], sorunlar.get("dosya_retleri", []),
                                                  sorunlar.get("gecersiz_yol", []), sorunlar.get("kilit_geri_alinan", []),
-                                                 sorunlar.get("kalan_geri_alinan", []))
+                                                 sorunlar.get("kalan_geri_alinan", []), b.dil)
             geri_bildirim = "\n".join(x for x in (dogrulama.get("geri_bildirim"), reddedilen_metni) if x)
             mesaj = istemler.yazici_mesaji(
                 tur=tur, en_fazla_tur=b.en_fazla_tur, profil=istemler.profil_metni(b.secim, b.harita),
@@ -541,7 +610,7 @@ def yaz(b: Baglam, durum: Durum) -> Durum:
         b.olay(AJAN_YAZICI, f"LLM · Tur {tur}", f"Test yazımı durdu: {hata}", tur)
         return {"karar": "bitir", "bitis_nedeni": str(hata)}
 
-    test_sayisi = sum(len(test_adlari(i)) for i in dosyalar.values())
+    test_sayisi = sum(len(test_adlari(i, y)) for y, i in dosyalar.items())
     reddedilen = sonuc["reddedilenler"]
     ek = []
     if sonuc["yeni_olasi_hata"]:
@@ -563,7 +632,7 @@ def yaz(b: Baglam, durum: Durum) -> Durum:
     if duzeltme:
         mesaj = f"Hızlı düzeltme: {', '.join(sorted(set(sonuc['yazilan']))) or 'dosya değişmedi'}."
     elif tur == 1:
-        mesaj = f"pytest ile {test_sayisi} test yazıldı ({len(dosyalar)} dosya)."
+        mesaj = f"{b.kosucu} ile {test_sayisi} test yazıldı ({len(dosyalar)} dosya)."
     else:
         fark = test_sayisi - onceki_test
         mesaj = f"{len(set(sonuc['yazilan']))} dosya güncellendi; toplam {test_sayisi} test ({'+' if fark >= 0 else ''}{fark})."
@@ -598,7 +667,7 @@ def dogrula(b: Baglam, durum: Durum) -> Durum:
     for k in d["olasi_hata_gecen"]:
         olasi_hatalar.pop(k, None)
 
-    # Hızlı düzeltme: bazı dosyalar hiç yüklenemediyse ya da pytest başlayamadıysa (tur sayacından düşmez)
+    # Hızlı düzeltme: bazı dosyalar hiç yüklenemediyse ya da test koşucusu başlayamadıysa (tur sayacından düşmez)
     if (d["toplama"] or d["baslatma_hatasi"]) and hizli < b.hizli_duzeltme_siniri:
         hatalar = d["toplama"] or [{"dosya": "tests/conftest.py" if "tests/conftest.py" in dosyalar else "(bütün dosyalar)",
                                      "mesaj": d["baslatma_hatasi"]}]

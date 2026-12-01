@@ -1,7 +1,7 @@
 # CodeGuard JS/TS sandbox imajı (K5). Python imajının (sandbox/python) karşılığı.
 #
 # Kurmak için (backend klasöründe):
-#     docker build -t codeguard-sandbox-js:1 sandbox/js
+#     docker build -t codeguard-sandbox-js:2 sandbox/js
 #
 # İmaj bir kalıptır: içinde yalnızca Node.js ve test araçları (Jest, Babel) vardır. Kullanıcının kodu imaja girmez;
 # her çalıştırmada bu imajdan geçici bir kapsayıcı açılır ve kod ona dışarıdan, salt okunur bağlanır.

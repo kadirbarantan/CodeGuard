@@ -69,12 +69,15 @@ python araclar/sandbox_dene.py ornekler/blog-api sandbox/python/guvenlik-testler
 
 İlki 31 test çalıştırır, bilinen 6 hata yüzünden 6'sı kalır (`ornekler/README.md`). İkincisinde 8 testin hepsi geçmelidir.
 
-JS/TS imajı (Node 22, Jest; birim ajanına bağlanması 2–3.12):
+JS/TS imajı (Node 22, Jest; birim ajanı JS/TS projelerde bunu kullanır):
 
 ```bash
-docker build -t codeguard-sandbox-js:1 sandbox/js              # imajı kur (bir kez)
+docker build -t codeguard-sandbox-js:2 sandbox/js              # imajı kur (bir kez; :1 kurulduysa :2'yi de kur)
 python araclar/sandbox_dene.py sandbox/js/guvenlik-testleri sandbox/js/guvenlik-testleri --dil js
+python araclar/sandbox_dene.py ornekler/otopark ornekler/otopark-referans-testler
 ```
+
+Güvenlik testlerinin 8'i de geçmelidir. otopark'ta 56 testten bilinen 5 hata yüzünden 5'i kalır.
 
 ## Kod Haritası (test motoru, Faz 3)
 
@@ -92,13 +95,14 @@ Sonuncusu sandbox sonucunu haritayla birleştirir: "satır 42-43 çalışmadı" 
 
 ## Birim ajanı (test motoru, Faz 4)
 
-Planlayıcı → Test Yazıcı → Doğrulayıcı döngüsü (LangGraph, K9): Planlayıcı Kod Haritası'ndan plan çıkarır, Test Yazıcı pytest testleri yazar, Doğrulayıcı testleri sandbox'ta çalıştırıp kapsanmayan dalları ve kalan testleri geri bildirir. En fazla 4 tur; kodun belgelenen davranıştan saptığı yerler Olası Hata olarak işaretlenir (K6). Docker Desktop açık olmalı.
+Planlayıcı → Test Yazıcı → Doğrulayıcı döngüsü (LangGraph, K9): Planlayıcı Kod Haritası'ndan plan çıkarır, Test Yazıcı pytest (Python) ya da Jest (JavaScript/TypeScript) testleri yazar, Doğrulayıcı testleri sandbox'ta çalıştırıp kapsanmayan dalları ve kalan testleri geri bildirir. En fazla 4 tur; kodun belgelenen davranıştan saptığı yerler Olası Hata olarak işaretlenir (K6). Docker Desktop açık olmalı.
 
 ```bash
 python araclar/ajan_dene.py ornekler/blog-api --sahte    # API anahtarı olmadan, önceden yazılmış yanıtlarla (akışı dener)
 python araclar/gemini_dene.py                            # Gemini bağlantısı (1 istek)
 python araclar/ajan_dene.py ornekler/blog-api            # Gemini ile (.env: GEMINI_API_KEY, GEMINI_MODEL)
 python araclar/ajan_dene.py ornekler/blog-api --tek-atis # K7 karşılaştırması: tek tur, geri bildirim ve düzeltme yok
+python araclar/ajan_dene.py ornekler/otopark --sahte     # JavaScript (Jest); dil package.json'dan anlaşılır (--dil js)
 ```
 
 - Gemini anahtarı: Google AI Studio → Get API key. `.env`'e `GEMINI_API_KEY=` satırı olarak yazılır; commit edilmez, kimseyle paylaşılmaz.
@@ -112,9 +116,9 @@ Varsayılan olarak site sahte motorla çalışır (örnek verilerle). Gerçek aj
 MOTOR=gercek
 ```
 - Gerekenler: Docker Desktop açık, sandbox imajı kurulu (yukarıda), `GEMINI_API_KEY` dolu.
-- Şimdilik yalnızca **Python + Birim testi** (kod yükleme, GitHub ya da "Örnek projeyle dene"). Başka bir dil ya da test türü seçilirse test başlamaz, sitede "Bu seçim henüz desteklenmiyor: …" bildirimi çıkar.
+- Birim testi **Python** ve **JavaScript / TypeScript** projelerde (kod yükleme, GitHub ya da "Örnek projeyle dene"). C# ya da PHP, Kullanılabilirlik ya da Erişilebilirlik seçilirse test başlamaz, sitede "Bu seçim henüz desteklenmiyor: …" bildirimi çıkar. JS/TS için `codeguard-sandbox-js:2` imajı gerekir.
 - **Arayüz testi** `app/motor/arayuz/`'a bağlı (yalnızca Arayüz ya da Birim + Arayüz). Arayüz testi hazır olana kadar bu seçimler de "henüz desteklenmiyor" der. Birim + Arayüz'de önce birim, sonra arayüz çalışır; rapor tek parça olur.
-- Gemini anahtarı olmadan denemek için `AJAN_LLM=sahte`: yalnızca "Örnek projeyle dene" çalışır, yanıtlar `ornekler/sahte-ajan/blog-api` senaryosundan gelir (Docker yine gerekir).
+- Gemini anahtarı olmadan denemek için `AJAN_LLM=sahte`: yalnızca "Örnek projeyle dene" çalışır, yanıtlar `ornekler/sahte-ajan/<örnek>` senaryosundan gelir (Docker yine gerekir). Site şimdilik blog-api'yi gösterir; JS örneği API'den denenir (`"ornek": "otopark"`).
 - Aynı anda tek test çalışır; ikinci test "Sıra" adımıyla bekler.
 - Her çalıştırmanın ajan çıktıları `yuklemeler/<runId>/` altında: `sonuc.json` (ölçüm için), istemler, sandbox çıktıları.
 - Testler bitince İçgörü Ajanı tek istekle kodu yorumlar ve testlerin ulaşamadığı satırları açıklar (Kod Yorumu ve Kod sekmeleri). Yanıt alınamazsa rapor kodun belge metinleriyle kalır.
@@ -142,7 +146,7 @@ araclar/
 ├── kod_haritasi_dene.py  bir projenin Kod Haritası'nı yazar
 ├── ajan_dene.py       birim ajanını bir projede çalıştırır (--sahte: anahtarsız)
 └── gemini_dene.py     Gemini anahtarını ve bağlantısını dener
-ornekler/              hataları önceden bilinen örnek projeler (blog-api), referans testleri, bilinen hata listesi, sahte ajan senaryosu
+ornekler/              hataları önceden bilinen örnek projeler (blog-api, otopark), referans testleri, bilinen hata listesi, sahte ajan senaryosu
 sandbox/               sandbox imajları (python/ ve js/: Dockerfile, araçlar, kapsayıcı içi betik)
 app/
 ├── main.py            FastAPI uygulaması, CORS, /saglik; açılışta yarım kalan testleri kapatır

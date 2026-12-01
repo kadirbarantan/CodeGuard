@@ -24,6 +24,8 @@
  *
  *   junit.xml       test sonuçları (JUnit XML; junit-raporcu.js yazar)
  *   kapsama.xml     kapsama (Cobertura XML; Jest'in istanbul raporcusu)
+ *   kapsama.json    dal ayrıntısı (istanbul JSON): hangi yolun hiç denenmediği. Cobertura'da JS için yalnızca
+ *                   "1/2 dal" yazar; Python'daki missing-branches'ın karşılığı buradan çıkarılır (standart.py).
  *   durum.json      adımların çıkış kodları ve süreleri
  *   .ilerleme.json  bekçi için o ana kadarki sonuçlar ve süren test (junit-raporcu.js yazar)
  */
@@ -128,7 +130,10 @@ function jestAyari() {
     coverageProvider: 'babel',
     collectCoverageFrom: [`**/*.${UZANTILAR}`, ...KAPSAMA_DISI],
     coverageDirectory: CIKTI,
-    coverageReporters: [['cobertura', { file: 'kapsama.xml', projectRoot: PROJE }]],
+    coverageReporters: [
+      ['cobertura', { file: 'kapsama.xml', projectRoot: PROJE }],
+      ['json', { file: 'kapsama.json' }],
+    ],
     reporters: ['default', [path.join(ARACLAR, 'junit-raporcu.js'), { dosya: path.join(CIKTI, 'junit.xml'), kok: PROJE }]],
     testTimeout: TEST_BASINA_SURE_SN * 1000,
     cache: false,

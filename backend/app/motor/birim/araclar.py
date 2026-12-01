@@ -8,8 +8,13 @@ K9'daki araç listesinin karşılıkları:
 
 Ücretsiz katmanda istek sayısı sınırlı olduğu için araçlar az sayıda çağrıyla iş görecek şekilde tasarlandı:
 birden fazla birim tek get_source çağrısında, bütün dosyalar tek write_tests çağrısında.
+
+Araçlar dile göre seçilir (plan_araci, kaynak_araci, yazma_araci): JS/TS sürümlerinde yalnızca örnekler ve yol
+kuralı değişir (tests/<ad>.test.js, test adı "describe › test"). Python sürümleri aşağıdaki sabitlerdir.
 """
 from __future__ import annotations
+
+import copy
 
 from app.motor.llm import Arac
 
@@ -134,3 +139,50 @@ YAZMA_ARACI = Arac(
         "required": ["files"],
     },
 )
+
+
+# ── JavaScript / TypeScript (Jest) ────────────────────────────────────────
+# Örnekler bilerek soyut (<dosya>, <fonksiyon>): değerlendirme projelerine benzeyen somut adlar K7'yi şişirir.
+
+_JS_BIRIM = "Birim kimliği, haritadaki gibi: src/<dosya>.js::<fonksiyon> (metot için src/<dosya>.js::<Sınıf>.<metot>)"
+_JS_TEST = "Testin tam adı: describe başlıkları ve test başlığı \" › \" ile, ör. <Sınıf> › <metot> › boş girdide hata verir"
+
+
+def _js(arac: Arac, degisiklikler: dict[tuple[str, ...], str], aciklama: str | None = None) -> Arac:
+    """Python aracının kopyası; verilen JSON Schema yollarındaki açıklamalar değişir."""
+    parametreler = copy.deepcopy(arac.parametreler)
+    for yol, metin in degisiklikler.items():
+        dugum = parametreler
+        for anahtar in yol:
+            dugum = dugum[anahtar]
+        dugum["description"] = metin
+    return Arac(ad=arac.ad, aciklama=aciklama or arac.aciklama, parametreler=parametreler)
+
+
+PLAN_ARACI_JS = _js(PLAN_ARACI, {("properties", "units", "items", "properties", "unit"): _JS_BIRIM})
+KAYNAK_ARACI_JS = _js(KAYNAK_ARACI, {
+    ("properties", "unit_ids"): "Birim kimlikleri (ör. src/<dosya>.js::<fonksiyon>, src/<dosya>.js::<Sınıf>) ya da dosya "
+                                "yolları (ör. src/<dosya>.js)",
+})
+YAZMA_ARACI_JS = _js(YAZMA_ARACI, {
+    ("properties", "files", "items", "properties", "path"):
+        "tests/<dosya>.test.js (TypeScript projede tests/<dosya>.test.ts)",
+    ("properties", "files", "items", "properties", "content"): "Dosyanın tam içeriği (Jest).",
+    ("properties", "suspected_bugs", "items", "properties", "test"): _JS_TEST,
+    ("properties", "suspected_bugs", "items", "properties", "unit"):
+        "Hatalı olduğunu düşündüğün birim, ör. src/<dosya>.js::<fonksiyon>",
+    ("properties", "retracted_bugs", "items", "properties", "test"): _JS_TEST,
+    ("properties", "fixed_tests", "items", "properties", "test"): _JS_TEST,
+})
+
+
+def plan_araci(dil: str = "python") -> Arac:
+    return PLAN_ARACI_JS if dil == "js" else PLAN_ARACI
+
+
+def kaynak_araci(dil: str = "python") -> Arac:
+    return KAYNAK_ARACI_JS if dil == "js" else KAYNAK_ARACI
+
+
+def yazma_araci(dil: str = "python") -> Arac:
+    return YAZMA_ARACI_JS if dil == "js" else YAZMA_ARACI

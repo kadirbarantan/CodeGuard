@@ -1,0 +1,11 @@
+{
+  "proje": "otopark",
+  "aciklama": "ornekler/README.md'deki otopark bilinen hata tablosunun makine okunur hâli. Ajana gösterilmez; araclar/ajan_dene.py yakalanan hataları saymak için okur (K7). JS birim ajanının geliştirme projesidir; değerlendirmede kullanılmaz.",
+  "hatalar": [
+    {"no": 1, "dosya": "src/tarife.js", "satir": 47, "birim": "src/tarife.js::ucretHesapla", "ozet": "Tam 15 dakika ücretsiz değil; 1 saatlik ücret alınıyor (< yerine <= olmalı)."},
+    {"no": 2, "dosya": "src/abonelik.js", "satir": 37, "birim": "src/abonelik.js::indirimliUcret", "ozet": "Sonuç kuruşa değil tam liraya yuvarlanıyor (45 TL yıllıkta 29,25 yerine 29)."},
+    {"no": 3, "dosya": "src/plaka.js", "satir": 33, "birim": "src/plaka.js::plakaGecerliMi", "ozet": "İl kodu 81 (Düzce) geçersiz sayılıyor."},
+    {"no": 4, "dosya": "src/otopark.js", "satir": 40, "birim": "src/otopark.js::Otopark.aracGir", "ozet": "Dolu otoparka bir araç fazla alınıyor (> yerine >= olmalı)."},
+    {"no": 5, "dosya": "src/otopark.js", "satir": 57, "birim": "src/otopark.js::Otopark.aracCik", "ozet": "Çıkışta plaka tek biçime getirilmiyor; boşluklu ya da küçük harfli plakada \"Araç bulunamadı\"."}
+  ]
+}

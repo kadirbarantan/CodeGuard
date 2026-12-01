@@ -1,0 +1,7 @@
+[
+  {"test": "ucretHesapla › tam 15 dakika ücretsiz", "unit": "src/tarife.js::ucretHesapla", "line": 47, "title": "Tam 15 dakika ücretli", "reason": "Belge ilk 15 dakikanın (15 dahil) ücretsiz olduğunu söylüyor; koşul dakika < 15 olduğu için 15 dakikada 1 saatlik ücret (40 TL) alınıyor."},
+  {"test": "sonuç kuruşa yuvarlanır", "unit": "indirimliUcret", "title": "İndirimli ücret tam liraya yuvarlanıyor", "reason": "Belge sonucun kuruşa yuvarlandığını ve 45 TL yıllık abonelikte 29,25 TL olduğunu söylüyor; Math.round tam liraya yuvarladığı için 29 dönüyor."},
+  {"test": "plakaGecerliMi > il kodu 81 geçerli", "unit": "src/plaka.js::plakaGecerliMi", "line": 33, "title": "81 il kodu geçersiz sayılıyor", "reason": "Belge il kodunun 01–81 arasında olduğunu söylüyor; koşul il < 81 olduğu için 81 (Düzce) plakaları geçersiz sayılıyor."},
+  {"test": "tests/otopark.test.js::Otopark › aracGir › dolu otoparka araç alınmaz", "unit": "Otopark.aracGir", "line": 40, "title": "Dolu otoparka araç alınıyor", "reason": "Belge araç sayısı kapasiteye eşitken false döneceğini söylüyor; koşul size > kapasite olduğu için kapasite 2 iken üçüncü araç da alınıyor."},
+  {"test": "Otopark aracCik küçük harfli plakayla çıkış", "unit": "src/otopark.js::Otopark.aracCik", "line": 57, "title": "Çıkışta plaka düzeltilmiyor", "reason": "Belge çıkışta plakanın girişteki gibi tek biçime getirildiğini söylüyor; araç '34 abc 123' ile girince '34ABC123' olarak kaydediliyor ama çıkışta düzeltilmeden arandığı için 'Araç bulunamadı' hatası çıkıyor."}
+]

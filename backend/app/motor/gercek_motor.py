@@ -6,7 +6,7 @@ Sahte motorla (app/sahte_motor/motor.py) aynı sırayla aynı kayıt fonksiyonla
                          ↘ durduruldu (Durdur)   ↘ kurulumHatasi (bağımlılıklar kurulamadı)   ↘ hata
 
 `.env`'de MOTOR=gercek iken router.py bunu kullanır.
-- Birim testi app/motor/birim'de; şimdilik yalnızca Python.
+- Birim testi app/motor/birim'de: Python (pytest) ve JavaScript / TypeScript (Jest).
 - Arayüz testi app/motor/arayuz'da (Hümeyra, belge 29). Birim + Arayüz birlikte seçilirse önce birim, sonra arayüz
   çalışır ve rapor tek parça olur (K22).
 - Yapılamayan seçim test başlamadan söylenir (desteklenmiyor()).
@@ -42,6 +42,7 @@ ORNEKLER = BACKEND / "ornekler"
 SAHTE_SENARYOLAR = ORNEKLER / "sahte-ajan"
 
 DIL_ADLARI = {"csharp": "C#", "js": "JavaScript / TypeScript", "php": "PHP", "python": "Python"}
+BIRIM_DILLERI = ("python", "js")  # gerçek motorun birim testi yapabildiği diller (sandbox imajı olanlar)
 TUR_ADLARI = {"birim": "Birim", "arayuz": "Arayüz", "kullanilabilirlik": "Kullanılabilirlik", "erisilebilirlik": "Erişilebilirlik"}
 DESTEKLENMIYOR = "Bu seçim henüz desteklenmiyor"
 # Docker denetiminin en uzun süresi: POST /runs sitenin 30 sn'lik bekleme sınırından önce yanıt versin
@@ -63,9 +64,9 @@ def desteklenmiyor(secim) -> str | None:
         ek = (f" {' ve '.join(digerleri)} seçimini kaldırıp {' + '.join(TUR_ADLARI[t] for t in kod_turleri)} ile "
               "deneyebilirsin." if kod_turleri else "")
         return f"{DESTEKLENMIYOR}: {' ve '.join(digerleri)} testi gerçek motora sonraki adımlarda eklenecek.{ek}"
-    if "birim" in secim.tur and secim.dil != "python":
-        return (f"{DESTEKLENMIYOR}: gerçek test motoru birim testini şimdilik yalnızca Python kodunda yapıyor; "
-                f"{DIL_ADLARI.get(secim.dil, secim.dil)} sonraki adımlarda eklenecek.")
+    if "birim" in secim.tur and secim.dil not in BIRIM_DILLERI:
+        return (f"{DESTEKLENMIYOR}: gerçek test motoru birim testini şimdilik Python ve JavaScript / TypeScript "
+                f"kodunda yapıyor; {DIL_ADLARI.get(secim.dil, secim.dil)} sonraki adımlarda eklenecek.")
     if "arayuz" in secim.tur:
         return arayuz.desteklenmiyor(secim)
     return None
@@ -82,12 +83,13 @@ def hazirlik_eksigi(secim) -> str | None:
                     "henüz yok (app/motor/arayuz/sahte-senaryo).")
     elif not ayarlar.GEMINI_API_KEY:
         return "Gerçek test motoru için sunucuda Gemini anahtarı ayarlı değil (backend/.env: GEMINI_API_KEY)."
-    if eksik := docker_hazirligi():
+    # Birim testi seçilen dilin sandbox imajını ister; yalnızca Arayüz'de Python imajı denetlenir (eskisi gibi)
+    if eksik := docker_hazirligi(dil=secim.dil if "birim" in secim.tur and secim.dil in BIRIM_DILLERI else "python"):
         return eksik
     return arayuz.hazirlik_eksigi(secim) if "arayuz" in secim.tur else None
 
 
-def docker_hazirligi(sure_sn: float = HAZIRLIK_SURE_SN) -> str | None:
+def docker_hazirligi(sure_sn: float = HAZIRLIK_SURE_SN, dil: str = "python") -> str | None:
     """sandbox.hazirlik_denetle'yi en fazla sure_sn bekler; sorun varsa kullanıcıya gösterilecek mesaj.
     Docker Desktop uyanıyor ya da takılmışsa istek sitede sessizce zaman aşımına düşmesin, 503 ile söylensin.
     Süre dolarsa denetim arka planda (daemon iş parçacığında) kendi kendine biter."""
@@ -95,7 +97,7 @@ def docker_hazirligi(sure_sn: float = HAZIRLIK_SURE_SN) -> str | None:
 
     def denetle():
         try:
-            sandbox.hazirlik_denetle()
+            sandbox.hazirlik_denetle(dil=dil)
             sonuc.append(None)
         except sandbox.SandboxHatasi as hata:
             sonuc.append(str(hata))
@@ -326,12 +328,14 @@ def _birim_senkron(run_id: str, b: dict, klasor: Path, durdu: _DurduMu, bildir: 
     kaynak = kaynak_klasoru(run_id, secim)
     hedefler = (secim.get("github") or {}).get("secilenler") if secim.get("kaynak") == "github" else None
 
+    dil = secim.get("dil") or "python"
     try:
-        harita = harita_cikar(kaynak, "python", hedefler)
+        harita = harita_cikar(kaynak, dil, hedefler)
     except HaritaHatasi as hata:
         return {"durum": "hata", "hata": str(hata)}
     if not any(x["tur"] != "sinif" and x.get("hedef") and x.get("test_edilebilir") for x in harita["birimler"]):
-        return {"durum": "hata", "hata": "Projede test edilebilir bir Python fonksiyonu ya da metodu bulunamadı."}
+        dil_adi = "JavaScript / TypeScript" if dil == "js" else "Python"
+        return {"durum": "hata", "hata": f"Projede test edilebilir bir {dil_adi} fonksiyonu ya da metodu bulunamadı."}
 
     llm = _llm_istemcisi(durdu, klasor, SAHTE_SENARYOLAR / (secim.get("ornek") or ""))
     sonuc = birim_testi(

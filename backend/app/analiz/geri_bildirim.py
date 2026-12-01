@@ -7,6 +7,10 @@ Ajan bir sonraki turda neyi test etmesi gerektiğini buradan anlar (K6, CoverUp 
 Girdiler:
 - harita: app.analiz.kod_haritasi.harita_cikar(...)
 - ozet:   app.analiz.standart.ozetle(cikti_klasoru) → {"testler": ..., "kapsama": ...}
+
+Dil farkı: Python'da coverage.py gidilmeyen yolun hedef satırını verir (missing-branches). JS'te istanbul hangi
+yolun denenmediğini verir ("yollar": if'in doğru/yanlış yolu, `?:`'in iki tarafı, `&&`/`||`/`??`'nın kısa devresi,
+switch'in case'i, varsayılan parametre). Koşullar dilin yazılışıyla gösterilir: Python `if x > 0`, JS `if (x > 0)`.
 """
 from __future__ import annotations
 
@@ -67,30 +71,53 @@ def _hedefler(gidilmeyen: str) -> list[int]:
     return hedefler
 
 
+def _kosul(dal: dict, js: bool = False) -> str:
+    """Koşulun koddaki yazılışı: Python `if x > 0`, JS `if (x > 0)`, `x ? … : …`, `catch (e)`."""
+    tur, kosul = dal["tur"], dal["kosul"]
+    if not js:
+        return f"`{tur} {kosul}`"
+    if tur == "catch":
+        return "`catch`" if kosul == "tüm hatalar" else f"`catch ({kosul})`"
+    if tur in ("if", "else if", "while", "for"):
+        return f"`{tur} ({kosul})`"
+    if tur == "do-while":
+        return f"`do … while ({kosul})`"
+    if tur == "?:":
+        return f"`{kosul} ? … : …`"
+    if tur == "case":
+        return "`default`" if kosul == "default" else f"`case {kosul}`"
+    return f"`{tur} {kosul}`"
+
+
+_KOSULLAR = ("if", "elif", "else if", "?:")
+_DONGULER = ("for", "while", "do-while")
+_HATA_YAKALAMA = ("except", "catch")
+
+
 def _hata_notu(birim: dict, satirlar: set[int]) -> str:
     ozetler = [y["ozet"] for y in birim.get("hata_yollari", []) if y["satir"] in satirlar]
     return f" Bu yol şunu döndürüyor/fırlatıyor: {'; '.join(ozetler)}." if ozetler else ""
 
 
-def _eksik_dal_cumlesi(birim: dict, dal: dict | None, satir: int, hedef: int, tuketilen: set[int]) -> str:
+def _eksik_dal_cumlesi(birim: dict, dal: dict | None, satir: int, hedef: int, tuketilen: set[int], js: bool = False) -> str:
     """coverage'ın "gidilmeyen dal" bilgisini cümleye çevirir. hedef < 0: fonksiyondan çıkış."""
     if hedef < 0:
         hedef_metni = "fonksiyondan çıkış"
     elif tuketilen:
         hedef_metni = f"satır {_satirlar_metni(sorted(tuketilen))}"
-    elif any(d["satir"] == hedef and d["tur"] in ("for", "while") for d in birim.get("dallar", [])):
+    elif any(d["satir"] == hedef and d["tur"] in _DONGULER for d in birim.get("dallar", [])):
         hedef_metni = f"döngünün sonraki adıma geçmesi, satır {hedef}"
     else:
         hedef_metni = f"satır {hedef}"
     if dal is None:
         return f"Satır {deki(satir)} karar noktasından {hedef_metni} yoluna hiç gidilmedi."
-    kosul = f"`{dal['tur']} {dal['kosul']}`"
+    kosul = _kosul(dal, js)
     dogru_yol = hedef > 0 and _icinde(hedef, dal["govde"])
-    if dal["tur"] in ("if", "elif"):
+    if dal["tur"] in _KOSULLAR:
         if dogru_yol:
             return f"Satır {deki(satir)} {kosul} koşulu hiç doğru olmadı; o yol ({hedef_metni}) denenmedi.{_hata_notu(birim, tuketilen)}"
         return f"Satır {deki(satir)} {kosul} koşulu hiç yanlış olmadı; koşulun yanlış olduğu yol ({hedef_metni}) denenmedi.{_hata_notu(birim, tuketilen)}"
-    if dal["tur"] in ("for", "while"):
+    if dal["tur"] in _DONGULER:
         if dogru_yol:
             return f"Satır {deki(satir)} {kosul} döngüsüne hiç girilmedi; gövdenin çalıştığı durum denenmedi."
         return (f"Satır {deki(satir)} {kosul} döngüsü hiç olağan şekilde bitmedi; her seferinde döngünün içinden çıkıldı. "
@@ -98,7 +125,73 @@ def _eksik_dal_cumlesi(birim: dict, dal: dict | None, satir: int, hedef: int, tu
     return f"Satır {deki(satir)} {kosul} noktasından {hedef_metni} yoluna hiç gidilmedi."
 
 
-def _birim_eksikleri(birim: dict, kapsanmayan: set[int], kapsanan: set[int], eksik_dallar: list[dict]) -> dict | None:
+def _tuket(kalan: set[int], aralik: list[int] | None) -> set[int]:
+    """Aralıktaki çalışmamış satırları kalan kümesinden alır (bu yola ait satırlar)."""
+    if not aralik:
+        return set()
+    alinan = {s for s in kalan if aralik[0] <= s <= aralik[1]}
+    kalan -= alinan
+    return alinan
+
+
+def _js_yol_maddesi(birim: dict, satir: int, yol: dict, kalan: set[int]) -> dict:
+    """istanbul'un denenmeyen bir yolunu (standart.istanbul_yollari) cümleye çevirir; yola ait çalışmamış satırları alır."""
+    tur, sira = yol.get("tur"), yol.get("sira", 0)
+    dallar = birim.get("dallar", [])
+    madde = {"tur": "dal", "satir": satir, "dal_turu": tur, "satirlar": []}
+    tuketilen: set[int] = set()
+    if tur == "if":
+        dal = next((d for d in dallar if d["satir"] == satir and d["tur"] in ("if", "else if")), None)
+        kosul = _kosul(dal, True) if dal else "`if`"
+        madde["dal_turu"] = dal["tur"] if dal else "if"
+        if sira == 0:
+            tuketilen = _tuket(kalan, dal["govde"]) if dal else set()
+            yer = f" ({'satır ' + _satirlar_metni(sorted(tuketilen))})" if tuketilen else ""
+            aciklama = f"Satır {deki(satir)} {kosul} koşulu hiç doğru olmadı; o yol{yer} denenmedi."
+        else:
+            tuketilen = _tuket(kalan, dal.get("degilse")) if dal else set()
+            if tuketilen:
+                yer = f"else bloğu, satır {_satirlar_metni(sorted(tuketilen))}"
+            elif yol.get("satir"):
+                yer = f"satır {yol['satir']}"
+            else:
+                yer = "if bloğunun atlandığı durum"
+            aciklama = f"Satır {deki(satir)} {kosul} koşulu hiç yanlış olmadı; koşulun yanlış olduğu yol ({yer}) denenmedi."
+        aciklama += _hata_notu(birim, tuketilen)
+    elif tur == "cond-expr":
+        dal = next((d for d in dallar if d["satir"] == satir and d["tur"] == "?:"), None)
+        ifade = f"`{yol['ifade']}`" if yol.get("ifade") else (_kosul(dal, True) if dal else "`?:`")
+        taraf = f" (`{yol['metin']}`)" if yol.get("metin") else ""
+        if sira == 0:
+            aciklama = f"Satır {deki(satir)} {ifade} ifadesinde koşul hiç doğru olmadı; `?` sonrası{taraf} hiç seçilmedi."
+        else:
+            aciklama = f"Satır {deki(satir)} {ifade} ifadesinde koşul hiç yanlış olmadı; `:` sonrası{taraf} hiç seçilmedi."
+    elif tur in ("binary-expr", "logical-assignment"):
+        ifade = f" `{yol['ifade']}`" if yol.get("ifade") else " mantıksal"
+        parca = f"`{yol['metin']}` kısmı" if yol.get("metin") else f"{sira + 1}. kısmı"
+        aciklama = (f"Satır {deki(satir)}{ifade} ifadesinde {parca} hiç değerlendirilmedi (kısa devre): önündeki kısım "
+                    "her seferinde sonucu belirledi.")
+    elif tur == "switch":
+        case_satiri = yol.get("satir") or satir
+        dal = next((d for d in dallar if d["satir"] == case_satiri and d["tur"] == "case"), None)
+        tuketilen = _tuket(kalan, dal["govde"]) if dal else set()
+        etiket = _kosul(dal, True) if dal else (f"`{yol['metin'].split(':')[0]}`" if yol.get("metin") else "bir case")
+        yer = f" (satır {_satirlar_metni(sorted(tuketilen))} çalışmadı)" if tuketilen else ""
+        aciklama = f"Satır {deki(case_satiri)} {etiket} hiç eşleşmedi{yer}.{_hata_notu(birim, tuketilen)}"
+        madde["satir"] = case_satiri
+    elif tur == "default-arg":
+        deger = f" (`{yol['metin']}`)" if yol.get("metin") else ""
+        aciklama = (f"Satır {deki(satir)} varsayılan parametre değeri{deger} hiç kullanılmadı; o parametre verilmeden "
+                    "yapılan çağrı denenmedi.")
+    else:
+        aciklama = f"Satır {deki(satir)} karar noktasının {sira + 1}. yolu ({yol.get('toplam', '?')} yoldan) hiç denenmedi."
+    madde["satirlar"] = sorted(tuketilen)
+    madde["aciklama"] = aciklama
+    return madde
+
+
+def _birim_eksikleri(birim: dict, kapsanmayan: set[int], kapsanan: set[int], eksik_dallar: list[dict],
+                     js: bool = False) -> dict | None:
     bas, son = birim["satirlar"]
     govde = birim.get("govde_satirlari") or birim["satirlar"]
     kendi_kapsanmayan = {s for s in kapsanmayan if bas <= s <= son}
@@ -119,9 +212,19 @@ def _birim_eksikleri(birim: dict, kapsanmayan: set[int], kapsanan: set[int], eks
     dallar = sorted(birim.get("dallar", []), key=lambda d: (d["govde"][1] - d["govde"][0], -d["satir"]))
     kalan = set(kendi_kapsanmayan)
 
-    # 1) coverage'ın bildirdiği gidilmeyen dallar
+    # 1) coverage'ın bildirdiği gidilmeyen dallar (JS: istanbul'un denenmeyen yolları)
     for eksik in sorted(kendi_eksik, key=lambda d: d["satir"]):
         dal = next((d for d in birim.get("dallar", []) if d["satir"] == eksik["satir"]), None)
+        if eksik.get("yollar"):
+            maddeler += [_js_yol_maddesi(birim, eksik["satir"], y, kalan) for y in eksik["yollar"]]
+            continue
+        if js and not _hedefler(eksik["gidilmeyen"]) and eksik.get("kapsama"):
+            # Hangi yolun gidilmediği bilinmiyor (ör. kapsama.json'suz eski JS imajı): yalnızca oranı söyle
+            yer = f"{_kosul(dal, js)} kararında" if dal else "karar noktasında"
+            maddeler.append({"tur": "dal", "satir": eksik["satir"], "dal_turu": dal["tur"] if dal else None, "satirlar": [],
+                             "aciklama": f"Satır {deki(eksik['satir'])} {yer} yolların yalnızca bir kısmı denendi "
+                                         f"({eksik['kapsama']})."})
+            continue
         for hedef in _hedefler(eksik["gidilmeyen"]):
             tuketilen = set()
             if hedef > 0 and hedef in kalan:  # hedeften başlayan çalışmamış satır dizisi bu yola aittir
@@ -136,13 +239,14 @@ def _birim_eksikleri(birim: dict, kapsanmayan: set[int], kapsanan: set[int], eks
                 "dal_turu": dal["tur"] if dal else None,
                 "hedef": hedef,
                 "satirlar": sorted(tuketilen),
-                "aciklama": _eksik_dal_cumlesi(birim, dal, eksik["satir"], hedef, tuketilen),
+                "aciklama": _eksik_dal_cumlesi(birim, dal, eksik["satir"], hedef, tuketilen, js),
             })
 
     # 2) kalan çalışmamış satırlar: en içteki dalın gövdesine (ya da else bloğuna) bağla
     gruplar: dict[tuple, set[int]] = {}
     for s in sorted(kalan):
-        dal = next((d for d in dallar if _icinde(s, d["govde"]) or s == d["satir"] and d["tur"] in ("except", "case")), None)
+        dal = next((d for d in dallar
+                    if _icinde(s, d["govde"]) or s == d["satir"] and d["tur"] in ("except", "catch", "case")), None)
         if dal is not None:
             gruplar.setdefault(("govde", dal["satir"]), set()).add(s)
             continue
@@ -155,18 +259,22 @@ def _birim_eksikleri(birim: dict, kapsanmayan: set[int], kapsanan: set[int], eks
     for (yer, dal_satiri), satirlar in sorted(gruplar.items(), key=lambda g: min(g[1])):
         metin = _satirlar_metni(sorted(satirlar))
         dal = next((d for d in birim.get("dallar", []) if d["satir"] == dal_satiri), None)
+        notu = _hata_notu(birim, satirlar)
         if yer == "diger" or dal is None:
-            aciklama = f"Satır {metin} çalışmadı.{_hata_notu(birim, satirlar)}"
+            aciklama = f"Satır {metin} çalışmadı.{notu}"
         elif yer == "degilse":
-            aciklama = f"Satır {deki(dal_satiri)} `{dal['tur']} {dal['kosul']}` koşulunun yanlış olduğu else bloğu (satır {metin}) hiç çalışmadı.{_hata_notu(birim, satirlar)}"
-        elif dal["tur"] == "except":
-            aciklama = f"Satır {deki(dal_satiri)} `except {dal['kosul']}` hiç tetiklenmedi (satır {metin} çalışmadı).{_hata_notu(birim, satirlar)}"
+            blok = "`:` sonrası" if dal["tur"] == "?:" else "else bloğu"
+            aciklama = (f"Satır {deki(dal_satiri)} {_kosul(dal, js)} koşulunun yanlış olduğu {blok} (satır {metin}) "
+                        f"hiç çalışmadı.{notu}")
+        elif dal["tur"] in _HATA_YAKALAMA:
+            aciklama = f"Satır {deki(dal_satiri)} {_kosul(dal, js)} hiç tetiklenmedi (satır {metin} çalışmadı).{notu}"
         elif dal["tur"] == "case":
-            aciklama = f"Satır {deki(dal_satiri)} `case {dal['kosul']}` deseni hiç eşleşmedi (satır {metin} çalışmadı).{_hata_notu(birim, satirlar)}"
-        elif dal["tur"] in ("for", "while"):
-            aciklama = f"Satır {deki(dal_satiri)} `{dal['tur']} {dal['kosul']}` döngüsünün gövdesi (satır {metin}) hiç çalışmadı.{_hata_notu(birim, satirlar)}"
+            desen = "" if js else " deseni"
+            aciklama = f"Satır {deki(dal_satiri)} {_kosul(dal, js)}{desen} hiç eşleşmedi (satır {metin} çalışmadı).{notu}"
+        elif dal["tur"] in _DONGULER:
+            aciklama = f"Satır {deki(dal_satiri)} {_kosul(dal, js)} döngüsünün gövdesi (satır {metin}) hiç çalışmadı.{notu}"
         else:
-            aciklama = f"Satır {deki(dal_satiri)} `{dal['tur']} {dal['kosul']}` koşulu hiç doğru olmadı (satır {metin} çalışmadı).{_hata_notu(birim, satirlar)}"
+            aciklama = f"Satır {deki(dal_satiri)} {_kosul(dal, js)} koşulu hiç doğru olmadı (satır {metin} çalışmadı).{notu}"
         maddeler.append({"tur": "satirlar" if yer == "diger" else "dal", "satir": dal_satiri or min(satirlar),
                          "dal_turu": dal["tur"] if dal else None, "satirlar": sorted(satirlar), "aciklama": aciklama})
 
@@ -190,6 +298,7 @@ def kapsama_geri_bildirimi(harita: dict, ozet: dict) -> dict:
     if not kapsama:
         return sonuc
     sonuc["kapsama"] = {"satir_yuzde": kapsama["satir_yuzde"], "dal_yuzde": kapsama["dal_yuzde"]}
+    js = harita.get("dil") == "js"
 
     birimler_dosyada: dict[str, list[dict]] = {}
     for birim in harita["birimler"]:
@@ -210,7 +319,7 @@ def kapsama_geri_bildirimi(harita: dict, ozet: dict) -> dict:
             bas, son = birim["satirlar"]
             kendi = {s for s in kapsanmayan - atanan if bas <= s <= son}
             dallar = [d for d in dosya["eksik_dallar"] if bas <= d["satir"] <= son and d["satir"] not in atanan_dal]
-            sonuc_birim = _birim_eksikleri(birim, kendi, kapsanan, dallar)
+            sonuc_birim = _birim_eksikleri(birim, kendi, kapsanan, dallar, js)
             atanan |= kendi
             atanan_dal |= {d["satir"] for d in dallar}
             if sonuc_birim:

@@ -161,6 +161,8 @@ def harita_cikar(kok: Path | str, dil: str = "python", hedefler: list[str] | Non
             "sozdizimi_hatasi": d.kok.has_error,
             "importlar": d.importlar,
             "birimler": [b["id"] for b in d.birimler],
+            # JS/TS: testlerin erişebildiği adlar ve modül biçimi (Python'da her ad içe aktarılabilir)
+            **({"disa_aktarim": d.disa_aktarim} if hasattr(d, "disa_aktarim") else {}),
         })
 
     islevler = [b for b in birimler if b["tur"] != "sinif"]

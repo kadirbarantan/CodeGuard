@@ -6,6 +6,7 @@ backend klasöründe, .venv açıkken ve Docker Desktop çalışırken:
     python araclar/ajan_dene.py ornekler/blog-api             # Gemini ile (.env: GEMINI_API_KEY, GEMINI_MODEL)
     python araclar/ajan_dene.py ornekler/blog-api --model gemini-3.8-flash --tur 3
     python araclar/ajan_dene.py ornekler/blog-api --tek-atis   # K7 karşılaştırması: tek tur, geri bildirim yok
+    python araclar/ajan_dene.py ornekler/otopark --sahte      # JS (Jest); dil package.json'dan anlaşılır (--dil js)
 
 Ajan projeyi yalnızca okur; testler ayrı klasöre yazılır ve sandbox'ta (ağ kapalı) çalışır.
 Çıktılar ajan-ciktilari/<tarih-saat>-<proje>/ klasörüne yazılır (GitHub'a gönderilmez):
@@ -197,6 +198,8 @@ def main() -> int:
                              help="K7 karşılaştırması: testler bir kez yazılıp çalıştırılır, geri bildirim ve "
                                   "düzeltme yok (--tur yok sayılır)")
     ayristirici.add_argument("--alan", default="web", choices=["web", "genel", "oyun", "mobil", "diger"], help="yazılım alanı (K2)")
+    ayristirici.add_argument("--dil", choices=["python", "js"],
+                             help="projenin dili (varsayılan: package.json varsa js, yoksa python)")
     ayristirici.add_argument("--karsilastir", help="bilinen hatalar dosyası (varsayılan: ornekler/<proje>-bilinen-hatalar.json)")
     ayristirici.add_argument("--cikti", help="çıktı klasörü (varsayılan: ajan-ciktilari/<tarih-saat>-<proje>)")
     # Yalnızca bulut testinde gerekti (kapsayıcılar köprü ağından dışarı çıkamıyordu)
@@ -208,6 +211,7 @@ def main() -> int:
         print(f"Proje klasörü bulunamadı: {kaynak}", file=sys.stderr)
         return 2
     proje = kaynak.name
+    dil = secenek.dil or ("js" if (kaynak / "package.json").is_file() else "python")
     ek = "-tek-atis" if secenek.tek_atis else ""
     cikti = Path(secenek.cikti) if secenek.cikti else BACKEND / "ajan-ciktilari" / f"{datetime.now():%Y%m%d-%H%M%S}-{proje}{ek}"
     cikti.mkdir(parents=True, exist_ok=True)
@@ -243,10 +247,11 @@ def main() -> int:
         grup = f"[Tur {o['round']}/{o['maxRounds']}]"
         print(f"{grup} {o['agent']} · {o['kind']}: {o['message']}", flush=True)
 
-    print(f"Proje: {kaynak}" + (" · Kip: tek atış (K7; tek tur, geri bildirim yok)" if secenek.tek_atis else "") + "\n")
+    print(f"Proje: {kaynak}" + (" · Dil: JavaScript / TypeScript (Jest)" if dil == "js" else "")
+          + (" · Kip: tek atış (K7; tek tur, geri bildirim yok)" if secenek.tek_atis else "") + "\n")
     baslangic = time.monotonic()
     try:
-        sonuc = birim_testi(kaynak, llm=istemci, calisma=cikti / "calisma", secim={"alan": secenek.alan},
+        sonuc = birim_testi(kaynak, llm=istemci, calisma=cikti / "calisma", secim={"alan": secenek.alan, "dil": dil},
                             bildir=olay_yaz, en_fazla_tur=secenek.tur, tek_atis=secenek.tek_atis,
                             kurulum_agi=secenek.kurulum_agi)
     except KeyboardInterrupt:

@@ -84,8 +84,8 @@ def yazdir(sonuc: dict) -> None:
     print(f"\nHam çıktılar: {sonuc['cikti_klasoru']}")
 
 
-def geri_bildirim_yazdir(kaynak: str, sonuc: dict) -> None:
-    gb = kapsama_geri_bildirimi(harita_cikar(kaynak), sonuc["ozet"])
+def geri_bildirim_yazdir(kaynak: str, sonuc: dict, dil: str = "python") -> None:
+    gb = kapsama_geri_bildirimi(harita_cikar(kaynak, dil), sonuc["ozet"])
     metin = geri_bildirim_metni(gb)
     cikti = Path(sonuc["cikti_klasoru"])
     ham = sum(len(p.read_text(encoding="utf-8", errors="replace")) for p in (cikti / "junit.xml", cikti / "kapsama.xml") if p.is_file())
@@ -130,7 +130,7 @@ def main() -> int:
     else:
         yazdir(sonuc)
     if secenek.geri_bildirim and sonuc.get("ozet"):
-        geri_bildirim_yazdir(secenek.kaynak, sonuc)
+        geri_bildirim_yazdir(secenek.kaynak, sonuc, dil)
     return 0 if sonuc["durum"] == "tamam" else 1
 
 

@@ -10,6 +10,9 @@ Döngü bitince son test seti 3 kez çalıştırılır, kararsız (flaky) testle
 
 Test anahtarı: "tests/test_posts.py::test_x" ya da "tests/test_posts.py::TestSinif::test_x". Parametreli testlerin
 durumları fonksiyon başına birleştirilir (bir durum kalırsa fonksiyon kalmış sayılır).
+JS/TS'te: "tests/sepet.test.js::Sepet › ekle › boş sepete ekler" (describe başlıkları ve test başlığı, Jest'in
+gösterimi). test.each ve döngüyle üretilen testlerin durumları dosyadaki şablon adında birleştirilir
+("toplam › %d + %d"); eşleme için test dosyalarının içeriği gerekir (denetim_js.test_eslestirici).
 """
 from __future__ import annotations
 
@@ -18,6 +21,7 @@ import re
 from pathlib import Path
 
 from app.analiz.geri_bildirim import geri_bildirim_metni, kapsama_geri_bildirimi
+from app.motor.birim import denetim_js
 from app.motor.birim.denetim import fonksiyon_kaynagi, testleri_cikar
 from app.motor.sandbox import Oturum
 
@@ -33,18 +37,50 @@ def anahtar_coz(test_anahtari: str) -> tuple[str, str]:
     return dosya, ad
 
 
-def junit_sonuclari(testler: dict) -> tuple[dict[str, dict], list[dict]]:
-    """JUnit özetinden (standart.junit_oku) fonksiyon başına sonuçlar ve toplama hataları."""
+class _JsAdlari:
+    """JUnit'teki somut JS test adını dosyadaki test adına (şablona) çevirir; dosya başına bir eşleştirici."""
+
+    def __init__(self, dosyalar: dict[str, str] | None):
+        self.dosyalar = dosyalar or {}
+        self._eslestiriciler: dict = {}
+
+    def __call__(self, dosya: str, isim: str) -> str:
+        if dosya not in self.dosyalar:
+            return isim
+        if dosya not in self._eslestiriciler:
+            self._eslestiriciler[dosya] = denetim_js.test_eslestirici(self.dosyalar[dosya], dosya)
+        return self._eslestiriciler[dosya](isim) or isim
+
+
+def _toplama_dosyasi(isim: str | None) -> str:
+    """Yüklenemeyen dosyanın JUnit'teki adından yolu: Python "test_posts" → tests/test_posts.py; JS'te ad zaten yoldur."""
+    if not isim:
+        return "?"
+    return isim if "/" in isim else f"tests/{isim}.py"
+
+
+def _vaka_anahtari(t: dict, js_adi: _JsAdlari, parametresiz: bool = True) -> str:
+    """JUnit vakasının test anahtarı. Python: sinif "test_posts.TestA" → tests/test_posts.py::TestA::test_x
+    (parametresiz=True ise [1-2] gibi durum kimliği atılır). JS: sinif test dosyasının yoludur."""
+    if "/" in t["sinif"]:
+        return anahtar(t["sinif"], js_adi(t["sinif"], t["isim"]) if parametresiz else t["isim"])
+    parcalar = t["sinif"].split(".")
+    isim = re.sub(r"\[.*\]$", "", t["isim"]) if parametresiz else t["isim"]
+    return anahtar(f"tests/{parcalar[0]}.py", "::".join(parcalar[1:] + [isim]))
+
+
+def junit_sonuclari(testler: dict, dosyalar: dict[str, str] | None = None) -> tuple[dict[str, dict], list[dict]]:
+    """JUnit özetinden (standart.junit_oku) test başına sonuçlar ve toplama hataları.
+
+    dosyalar: test dosyalarının içeriği; JS'te test.each durumlarını şablon adında birleştirmek için gerekir."""
     sonuclar: dict[str, dict] = {}
     toplama: list[dict] = []
+    js_adi = _JsAdlari(dosyalar)
     for t in testler["testler"]:
         if t.get("toplama") or not t.get("sinif"):
-            toplama.append({"dosya": f"tests/{t['isim']}.py" if t.get("isim") else "?", "mesaj": t["mesaj"]})
+            toplama.append({"dosya": _toplama_dosyasi(t.get("isim")), "mesaj": t["mesaj"]})
             continue
-        parcalar = t["sinif"].split(".")
-        dosya = f"tests/{parcalar[0]}.py"
-        ad = "::".join(parcalar[1:] + [re.sub(r"\[.*\]$", "", t["isim"])])
-        k = anahtar(dosya, ad)
+        k = _vaka_anahtari(t, js_adi)
         onceki = sonuclar.get(k)
         if onceki is None:
             sonuclar[k] = {"durum": t["durum"], "mesaj": t["mesaj"], "vaka": 1}
@@ -133,9 +169,11 @@ def _cagri_araliklari(kaynak: str, ad: str) -> list[tuple[int, int]]:
     return araliklar
 
 
-def yardimcilarla(icerik: str, test_kaynagi: str | None) -> str | None:
-    """Testin çağırdığı, aynı dosyadaki yardımcı fonksiyonların kaynağını teste ekler (bir düzey; yalnızca Python).
-    Ör. yazi_olustur() içindeki client.post("/posts") böylece testin çağrısı sayılır."""
+def yardimcilarla(icerik: str, test_kaynagi: str | None, yol: str | None = None) -> str | None:
+    """Testin çağırdığı, aynı dosyadaki yardımcı fonksiyonların kaynağını teste ekler (bir düzey).
+    Ör. yazi_olustur() içindeki client.post("/posts") böylece testin çağrısı sayılır. yol .py değilse JS."""
+    if yol is not None and not yol.endswith(".py"):
+        return denetim_js.yardimcilarla(icerik, test_kaynagi, yol)
     if not test_kaynagi:
         return test_kaynagi
     try:
@@ -194,13 +232,13 @@ def test_hedefi(harita: dict, test_anahtari: str, test_kaynagi: str | None) -> d
     return {"birim": b["id"], "dosya": b["dosya"], "satir": (b.get("govde_satirlari") or b["satirlar"])[0]}
 
 
-def _gunluk_hatasi(sonuc: dict) -> str:
-    """pytest hiç başlayamadıysa (ör. bozuk conftest.py) kapsayıcı günlüğündeki asıl hata satırları."""
+def _gunluk_hatasi(sonuc: dict, kosucu: str = "pytest") -> str:
+    """Test koşucusu hiç başlayamadıysa (ör. bozuk conftest.py) kapsayıcı günlüğündeki asıl hata satırları."""
     gunluk = (sonuc.get("test") or {}).get("gunluk_sonu") or ""
     satirlar = [s.rstrip() for s in gunluk.splitlines() if s.strip()]
     e_satirlari = [s.strip() for s in satirlar if s.lstrip().startswith("E ")]
     secilen = e_satirlari[-3:] or [s.strip() for s in satirlar[-5:]]
-    return " | ".join(secilen)[:800] or "pytest başlayamadı (ayrıntı yok)."
+    return " | ".join(secilen)[:800] or f"{kosucu} başlayamadı (ayrıntı yok)."
 
 
 def _ham_boyut(junit_kosusu: dict, kapsama_kosusu: dict) -> int:
@@ -216,6 +254,7 @@ def _ham_boyut(junit_kosusu: dict, kapsama_kosusu: dict) -> int:
 class Dogrulayici:
     def __init__(self, oturum: Oturum, harita: dict, calisma: Path | str):
         self.oturum, self.harita = oturum, harita
+        self.kosucu = "Jest" if harita.get("dil") == "js" else "pytest"
         self.calisma = Path(calisma)
         self.calisma.mkdir(parents=True, exist_ok=True)
         self._sayac = 0
@@ -240,7 +279,7 @@ class Dogrulayici:
             if yol in bozuk_dosyalar:
                 continue
             adlar = {anahtar_coz(k)[1] for k in cikarilacak if anahtar_coz(k)[0] == yol}
-            yeni = testleri_cikar(icerik, adlar) if adlar else icerik
+            yeni = testleri_cikar(icerik, adlar, yol) if adlar else icerik
             if yeni is not None:
                 sonuc[yol] = yeni
         return sonuc
@@ -262,11 +301,11 @@ class Dogrulayici:
             elif ilk["durum"] == "bellek_asimi":
                 sonuc["geri_bildirim"] = "Testler bellek sınırını (512 MB) aştı; sonuç alınamadı. Çok büyük veri üreten testleri küçült."
             else:
-                sonuc["baslatma_hatasi"] = _gunluk_hatasi(ilk)
-                sonuc["geri_bildirim"] = f"pytest başlayamadı: {sonuc['baslatma_hatasi']}"
+                sonuc["baslatma_hatasi"] = _gunluk_hatasi(ilk, self.kosucu)
+                sonuc["geri_bildirim"] = f"{self.kosucu} başlayamadı: {sonuc['baslatma_hatasi']}"
             return sonuc
 
-        sonuclar, toplama = junit_sonuclari(testler)
+        sonuclar, toplama = junit_sonuclari(testler, dosyalar)
         kalanlar = {k for k, v in sonuclar.items() if v["durum"] in ("kaldi", "hata")}
         sonuc.update(
             sonuclar=sonuclar,
@@ -289,11 +328,13 @@ class Dogrulayici:
 
         # Ajanın göreceği geri bildirim: Olası Hata işaretli testler kalan listesinden ayrılır
         basarisizlar = []
+        js_adi = _JsAdlari(dosyalar)
         for t in testler["basarisizlar"]:
             if t.get("toplama") or not t.get("sinif"):
                 continue
-            k = anahtar(f"tests/{t['sinif'].split('.')[0]}.py", "::".join(t["sinif"].split(".")[1:] + [t["isim"]]))
-            if re.sub(r"\[.*\]$", "", k) in olasi_hatalar:
+            # Ajan kalan durumu (parametre ya da test.each satırı) görsün diye ad somut kalır
+            k = _vaka_anahtari(t, js_adi, parametresiz=False)
+            if _vaka_anahtari(t, js_adi) in olasi_hatalar:
                 continue
             basarisizlar.append({**t, "ad": k})
         gb = kapsama_geri_bildirimi(self.harita, {"testler": {**testler, "basarisizlar": basarisizlar}, "kapsama": kapsama})
@@ -325,7 +366,7 @@ class Dogrulayici:
         temiz = self.ayikla(dosyalar, set(cozulmemis))
         kosular = [self.calistir(temiz, f"son-{i + 1}") for i in range(tekrar)]
         gecerli = [k for k in kosular if (k.get("ozet") or {}).get("testler")]
-        listeler = [junit_sonuclari(k["ozet"]["testler"])[0] for k in gecerli]
+        listeler = [junit_sonuclari(k["ozet"]["testler"], temiz)[0] for k in gecerli]
         anahtarlar = set().union(*(s.keys() for s in listeler)) if listeler else set()
         gecen, oh_teyit, kararsiz = set(), set(), set()
         for k in anahtarlar:
@@ -350,7 +391,8 @@ class Dogrulayici:
         for k, m in sorted(cozulmemis.items()):
             dosya, ad = anahtar_coz(k)
             # Hangi birimi denediği tahmini: K7'de karar verilmeden kalan testler de sayılabilsin (tek atış)
-            kaynak = yardimcilarla(dosyalar[dosya], fonksiyon_kaynagi(dosyalar[dosya], ad)) if dosya in dosyalar else None
+            kaynak = (yardimcilarla(dosyalar[dosya], fonksiyon_kaynagi(dosyalar[dosya], ad, dosya), dosya)
+                      if dosya in dosyalar else None)
             hedef = test_hedefi(self.harita, k, kaynak)
             cikarilan.append({"test": k, "mesaj": m, **({"birim_tahmini": True, **hedef} if hedef else {})})
         return {

@@ -50,7 +50,7 @@ def birim_testi(
 
     kaynak    test edilecek proje klasörü (yalnızca okunur; testler ayrı klasöre yazılır)
     calisma   sandbox çalıştırmalarının klasörü (her çalıştırmanın testleri ve ham çıktıları)
-    secim     sitenin seçimi: alan, digerMetin (dil şimdilik yalnızca Python)
+    secim     sitenin seçimi: alan, dil ("python" ya da "js"; JS/TS'te testler Jest ile), digerMetin
     hedefler  yalnızca bu dosyalar test edilir (GitHub'dan seçilenler); verilmezse hepsi
     tek_atis  K7 karşılaştırması: testler bir kez yazılır ve çalıştırılır; geri bildirim ve düzeltme turu yok
               (en_fazla_tur yok sayılır). Sonuçtaki "kip": "tek_atis" | "dongu".
@@ -66,9 +66,10 @@ def birim_testi(
             bildir(olay)
 
     secim = {"alan": "web", "dil": "python", **(secim or {})}
+    dil = secim.get("dil") or "python"
     try:
-        harita = harita_cikar(kaynak, "python", hedefler)
-        with Oturum(kaynak, sinirlar=sinirlar, kurulum_agi=kurulum_agi) as oturum:
+        harita = harita_cikar(kaynak, dil, hedefler)
+        with Oturum(kaynak, sinirlar=sinirlar, kurulum_agi=kurulum_agi, dil=dil) as oturum:
             baglam = Baglam(
                 kaynak=Path(kaynak), secim=secim, harita=harita, istemci=llm,
                 dogrulayici=Dogrulayici(oturum, harita, calisma), bildir=_bildir,
@@ -104,7 +105,7 @@ def _ozet(b: Baglam, durum: dict) -> dict:
 
     test_dosyalari = []
     for yol, icerik in sorted((s.get("dosyalar") or {}).items()):
-        adlar = [anahtar(yol, t) for t in test_adlari(icerik)]
+        adlar = [anahtar(yol, t) for t in test_adlari(icerik, yol)]
         test_dosyalari.append({
             "yol": yol,
             "tur": "birim",
