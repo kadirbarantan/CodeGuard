@@ -30,7 +30,7 @@ from docker.types import Mount
 from app.analiz.standart import junit_oku
 from app.motor.sandbox import SandboxHatasi, _istemci
 
-IMAJ = "codeguard-sandbox-playwright:1"
+IMAJ = "codeguard-sandbox-playwright:2"  # :2 (02.12): Keşif sayfa metnini de çıkarır
 IMAJ_KLASORU = "sandbox/playwright"
 KULLANICI = "1000:1000"
 GUNLUK_SONU = 4000
@@ -89,7 +89,7 @@ def _cikti_klasoru(cikti: Path | str | None) -> Path:
 
 
 def _calistir(kip: str, url: str, cikti: Path, *, testler: Path | None, sinirlar: Sinirlar, imaj: str,
-              durdu_mu=None) -> dict:
+              durdu_mu=None, ortam: dict | None = None) -> dict:
     """Bir kapsayıcıyı K5 kurallarıyla çalıştırır; süre dolar ya da Durdur'a basılırsa durdurur, her durumda siler."""
     istemci = _istemci()
     mounts = [Mount(target="/cikti", source=str(cikti), type="bind", read_only=False)]
@@ -110,6 +110,7 @@ def _calistir(kip: str, url: str, cikti: Path, *, testler: Path | None, sinirlar
                 "CODEGUARD_TEST_SURE_SN": str(sinirlar.test_basina_sn),
                 "CODEGUARD_ADIM_SURE_MS": str(sinirlar.adim_sure_ms),
                 "HOME": "/tmp",
+                **(ortam or {}),
             },
             user=KULLANICI,
             read_only=True,
@@ -203,15 +204,20 @@ def kesif(url: str, cikti: Path | str | None = None, *, sinirlar: Sinirlar | Non
 
 
 def test(url: str, testler: Path | str, cikti: Path | str | None = None, *, sinirlar: Sinirlar | None = None,
-         imaj: str = IMAJ, durdu_mu=None) -> dict:
+         imaj: str = IMAJ, durdu_mu=None, secili: list[str] | None = None) -> dict:
     """Ajanın Playwright testlerini çalıştırır. Dönen:
-    {"durum", "testler" (JUnit özeti), "hatalar", "etkilesimler", "gorunen", "olaylar", "kapsayici"}."""
+    {"durum", "testler" (JUnit özeti), "hatalar", "etkilesimler", "gorunen", "olaylar", "kapsayici"}.
+    secili: yalnızca bu adlardaki test fonksiyonları çalışır (ortam hatasında yeniden deneme; pytest -k)."""
     testler = Path(testler).resolve()
     if not testler.is_dir():
         raise SandboxHatasi(f"Test klasörü bulunamadı: {testler}")
     cikti = _cikti_klasoru(cikti)
+    ortam = None
+    if secili:
+        adlar = sorted({a for a in secili if a.replace("_", "").isalnum()})
+        ortam = {"PYTEST_ADDOPTS": '-k "' + " or ".join(adlar) + '"'} if adlar else None
     kapsayici = _calistir("test", url, cikti, testler=testler, sinirlar=sinirlar or Sinirlar(), imaj=imaj,
-                          durdu_mu=durdu_mu)
+                          durdu_mu=durdu_mu, ortam=ortam)
     junit = junit_oku(cikti / "junit.xml")
     return {
         "durum": _durum(kapsayici, junit is not None),

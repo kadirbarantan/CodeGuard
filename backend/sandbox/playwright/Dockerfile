@@ -1,7 +1,7 @@
 # CodeGuard Playwright sandbox imajı: Arayüz (E2E) testi için Keşif ve test çalıştırma (K5, K11; belge 33).
 #
 # Kurmak için (backend klasöründe, bir kez; Chromium indirildiği için birkaç dakika sürer, ~1 GB):
-#     docker build -t codeguard-sandbox-playwright:1 sandbox/playwright
+#     docker build -t codeguard-sandbox-playwright:2 sandbox/playwright
 #
 # Python sandbox'ı gibi bir kalıptır: içinde yalnızca Python, Playwright ve Chromium vardır. Testler ve çıktı
 # klasörü kapsayıcıya dışarıdan bağlanır. Güvenlik kuralları (salt okunur kök, root olmayan kullanıcı, yetkiler

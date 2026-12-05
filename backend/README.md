@@ -69,16 +69,19 @@ python araclar/sandbox_dene.py ornekler/blog-api sandbox/python/guvenlik-testler
 
 İlki 31 test çalıştırır, bilinen 6 hata yüzünden 6'sı kalır (`ornekler/README.md`). İkincisinde 8 testin hepsi geçmelidir.
 
-## Arayüz testi sandbox'ı (Faz 5, belge 33)
+## Arayüz testi: sandbox ve UI ajanları (Faz 5, belge 33 ve 36)
 Keşif ve Arayüz (E2E) testleri ayrı bir imajda çalışır: Python + Playwright + Chromium (~1 GB, D diskindeki Docker verisine).
 ```
-docker build -t codeguard-sandbox-playwright:1 sandbox/playwright   # imajı kur (bir kez, birkaç dakika)
+docker build -t codeguard-sandbox-playwright:2 sandbox/playwright   # imajı kur (bir kez, birkaç dakika; :1 kurulduysa :2 de kurulur)
 python -m http.server 8080 --directory ornekler/gorev-panosu        # geliştirme sitesi (ayrı pencerede)
 python araclar/arayuz_dene.py http://localhost:8080 ornekler/gorev-panosu-referans-testler
+python araclar/arayuz_ajan_dene.py http://localhost:8080 --sahte   # UI ajanları, anahtarsız (sahte senaryo)
+python araclar/arayuz_ajan_dene.py http://localhost:8080           # UI ajanları, Gemini ile
 ```
 - Keşif siteyi gezer (forma dokunmadan) ve Sayfa Haritası'nı çıkarır: sayfalar, etkileşimli öğeler, formlar, kırık bağlantılar, konsol hataları.
 - Testler pytest + Playwright (Python). Kapsayıcının ağı açıktır ama tarayıcı yalnızca hedef sitenin adresine istek atabilir; diğer istekler durdurulur. Bilgisayardaki site (`localhost`) kapsayıcıdan `host.docker.internal` ile görülür, adres kendiliğinden çevrilir.
 - Sonuçta: geçen / kalan testler, kalan her testin süzülmüş hatası (satır, hata, adres, yakın DOM) ve etkileşim kapsamı (sayfa bazında, kapsanmayan öğelerle).
+- UI ajanları (`app/motor/arayuz`): UI Keşif → UI Planlayıcı → UI Test Yazıcı → UI Doğrulayıcı, en fazla 3 tur. Sitede yalnızca Arayüz + site adresi (URL) seçimiyle çalışır (`MOTOR=gercek`); koddan başlatma sonraki adım.
 
 ## Kod Haritası (test motoru, Faz 3)
 
@@ -144,6 +147,7 @@ araclar/
 ├── kod_haritasi_dene.py  bir projenin Kod Haritası'nı yazar
 ├── ajan_dene.py       birim ajanını bir projede çalıştırır (--sahte: anahtarsız)
 ├── arayuz_dene.py     bir sitede Keşif'i ve (verilirse) Playwright testlerini çalıştırır; etkileşim kapsamını yazar
+├── arayuz_ajan_dene.py  UI ajanlarını bir sitede çalıştırır (--sahte: anahtarsız), bilinen hatalarla karşılaştırır
 └── gemini_dene.py     Gemini anahtarını ve bağlantısını dener
 ornekler/              hataları önceden bilinen örnek projeler (blog-api; Arayüz için gorev-panosu), referans testleri, bilinen hata listesi, sahte ajan senaryosu
 sandbox/               sandbox imajları (python/: Dockerfile, araçlar, kapsayıcı içi betik; playwright/: Arayüz testi imajı,

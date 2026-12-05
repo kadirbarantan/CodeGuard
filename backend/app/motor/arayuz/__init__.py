@@ -20,26 +20,35 @@ Docker denetimi, sonuc.json. Birim + Arayüz'de plan çubuğunun ilk yarısı bi
 metriklerine birim sonuçları (kod kapsaması, geçen test, olası hata) gercek_motor tarafından eklenir, burası yalnızca
 kendi sayılarını gönderir. "Rapor hazır" (Raporlayıcı) adımı da gercek_motor'dan gelir.
 
-Şimdilik desteklenmiyor() her zaman mesaj döndürür; Arayüz testi hazır olunca desteklediği seçimlerde None döner.
+Desteklenen seçim (02.12): yalnızca Arayüz, kaynak "url". Koddan başlatma ve Birim + Arayüz sonraki adım.
 
-Dosyalar (belge 33):
-    tarayici.py   Playwright sandbox'ı (backend/sandbox/playwright): Keşif ve test kapsayıcıları, ağ sınırı (K5)
-    kapsama.py    etkileşim kapsamı: testlerin dokunduğu öğeler / Sayfa Haritası'ndaki ve testlerde görünen öğeler
-Deneme: python araclar/arayuz_dene.py <adres> [test klasörü] (geliştirme sitesi: ornekler/gorev-panosu).
+Dosyalar (belge 33, 36):
+    tarayici.py     Playwright sandbox'ı (backend/sandbox/playwright): Keşif ve test kapsayıcıları, ağ sınırı (K5)
+    kapsama.py      etkileşim kapsamı: testlerin dokunduğu öğeler / Sayfa Haritası'ndaki ve testlerde görünen öğeler
+    graf.py         LangGraph: UI Keşif → UI Planlayıcı → UI Test Yazıcı → UI Doğrulayıcı döngüsü, sonuç
+    istemler.py     Planlayıcı ve Test Yazıcı istemleri (kahin: sayfada yazan metin)
+    araclar.py      save_plan, write_tests (birimdeki adlarla: sahte senaryo okuyucusu aynen çalışır)
+    denetim.py      dosya adı, sözdizimi, hile denetimi, "Akış: …" etiketi, test anahtarları
+    dogrulayici.py  testleri çalıştırma, ortam hatasında yeniden deneme, "çalıştırılamadı", geri bildirim
+    sahte-senaryo/  anahtarsız deneme (AJAN_LLM=sahte) için geliştirme sitesine (gorev-panosu) hazır yanıtlar
+Deneme: python araclar/arayuz_dene.py <adres> [test klasörü] (yalnızca sandbox) ve
+        python araclar/arayuz_ajan_dene.py <adres> [--sahte] (ajanlar; geliştirme sitesi: ornekler/gorev-panosu).
 """
 from __future__ import annotations
 
 from pathlib import Path
 from typing import Callable
+from urllib.parse import urlsplit
 
 from app.motor.sandbox import SandboxHatasi
 
-from . import tarayici
+from . import graf, tarayici
 
 DESTEKLENMIYOR = "Bu seçim henüz desteklenmiyor"
 # Anahtarsız deneme (AJAN_LLM=sahte) için UI ajanlarının hazır yanıtları (biçim: app/motor/birim/sahte_senaryo.py).
 # Klasör yoksa sahte modelle Arayüz testi başlamaz (503).
 SAHTE_SENARYO = Path(__file__).resolve().parent / "sahte-senaryo"
+EN_FAZLA_TUR = 3  # Arayüz'de bir tur ~1 dk (birimin AJAN_EN_FAZLA_TUR'u 4'ten büyükse bile en fazla 3; belge 36)
 
 
 def desteklenmiyor(secim) -> str | None:
@@ -47,10 +56,13 @@ def desteklenmiyor(secim) -> str | None:
     secim: app.calistirma.secim.Secim (kaynak, url, dil, tur, ornek, baslatmaKomutu …).
     Birim kısmını gercek_motor denetler; burası yalnızca Arayüz kısmına bakar."""
     if secim.kaynak == "url":
-        return (f"{DESTEKLENMIYOR}: site adresiyle Arayüz testi sonraki adımlarda eklenecek. "
-                "Şimdilik kod yükleyerek, GitHub'dan ya da örnek projeyle Python birim testi yapılabiliyor.")
-    ek = " Arayüz seçimini kaldırıp yalnızca Birim ile deneyebilirsin." if "birim" in secim.tur else ""
-    return f"{DESTEKLENMIYOR}: Arayüz testi sonraki adımlarda eklenecek.{ek}"
+        parca = urlsplit(secim.url or "")
+        if parca.scheme not in ("http", "https") or not parca.netloc:
+            return "Site adresi http:// ya da https:// ile başlamalı (ör. http://localhost:8080)."
+        return None
+    ek = " Arayüz seçimini kaldırıp yalnızca Birim ile deneyebilirsin." if "birim" in secim.tur else \
+        " Şimdilik site adresiyle (URL) Arayüz testi yapılabiliyor."
+    return f"{DESTEKLENMIYOR}: uygulamayı yüklenen koddan başlatıp Arayüz testi sonraki adımda eklenecek.{ek}"
 
 
 def hazirlik_eksigi(secim) -> str | None:
@@ -86,7 +98,19 @@ def arayuz_testi(secim: dict, *, kaynak: Path | None, llm, calisma: Path, bildir
         satırı mesaja eklenir.
       - Yakalanmayan bir hata testi "hata" ile bitirir (gercek_motor yakalar, uvicorn penceresine yazar).
     """
-    return {"durum": "hata", "hata": f"{DESTEKLENMIYOR}: Arayüz testi sonraki adımlarda eklenecek."}
+    if secim.get("kaynak") != "url" or not secim.get("url"):
+        return {"durum": "hata", "hata": f"{DESTEKLENMIYOR}: Arayüz testi şimdilik yalnızca site adresiyle yapılabiliyor."}
+    calisma = Path(calisma)
+    calisma.mkdir(parents=True, exist_ok=True)
+    b = graf.Baglam(url=secim["url"], secim=secim, istemci=llm, calisma=calisma, bildir=bildir, durdu_mu=durdu_mu,
+                    en_fazla_tur=max(1, min(en_fazla_tur, EN_FAZLA_TUR)))
+    try:
+        sonuc = graf.calistir(b)
+    except graf.KesifHatasi as hata:
+        return {"durum": "hata", "hata": str(hata)}
+    except SandboxHatasi as hata:
+        return {"durum": "hata", "hata": f"Playwright sandbox'ı çalışmadı: {hata}"}
+    return sonuc  # gercek_motor calisma/sonuc.json'a yazar
 
 
 def arayuz_raporu(sonuc: dict, secim: dict, *, birim: dict | None, run_id: str, proje: str, tarih: str) -> dict:
@@ -128,4 +152,9 @@ def arayuz_raporu(sonuc: dict, secim: dict, *, birim: dict | None, run_id: str, 
         "dosyalar": [], "icgoruler": {},
         "olasiHatalar": olasi, "testDosyalari": testler,
         "motor": "gercek", "model": sonuc.get("model"),
+        "bitisNedeni": sonuc.get("bitis_nedeni"),
+        "eksik": sonuc.get("eksik", False),  # model (kota, bağlantı) yüzünden erken bitti
+        "uyari": sonuc.get("uyari"),
+        # Son turda kalıp Olası Hata denmeyen testler (rapordan çıkarıldı; gizli bir hatayı gösterebilir)
+        "incelenecekTestler": sonuc.get("incelenecek_testler") or [],
     }
