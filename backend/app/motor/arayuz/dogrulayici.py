@@ -50,12 +50,13 @@ ORTAM_NEDENI = {
 
 
 class Dogrulayici:
-    def __init__(self, url: str, calisma: Path, harita: dict, *, durdu_mu=None, sinirlar: tarayici.Sinirlar | None = None):
-        self.url, self.calisma, self.harita = url, Path(calisma), harita
+    def __init__(self, url: str, calisma: Path, harita: dict, *, durdu_mu=None, sinirlar: tarayici.Sinirlar | None = None,
+                 site: Path | None = None):
+        self.url, self.calisma, self.harita, self.site = url, Path(calisma), harita, site
         self.durdu_mu = durdu_mu
         self.sinirlar = sinirlar or tarayici.Sinirlar()
         self.gorunen: list[dict] = []  # turlar boyunca birikir: kapsamanın paydası testler değiştikçe küçülmesin
-        kapsayici = urlsplit(tarayici.kapsayici_adresi(url))
+        kapsayici = urlsplit(tarayici.kapsayici_adresi(url, site=site is not None))
         kullanici = urlsplit(url)
         self._koken = (f"{kapsayici.scheme}://{kapsayici.netloc}", f"{kullanici.scheme}://{kullanici.netloc}")
 
@@ -64,7 +65,8 @@ class Dogrulayici:
         return adres.replace(*self._koken) if adres else adres
 
     def _calistir(self, klasor: Path, testler: Path, secili: list[str] | None = None) -> dict:
-        sonuc = tarayici.test(self.url, testler, klasor, sinirlar=self.sinirlar, durdu_mu=self.durdu_mu, secili=secili)
+        sonuc = tarayici.test(self.url, testler, klasor, sinirlar=self.sinirlar, durdu_mu=self.durdu_mu, secili=secili,
+                               site=self.site)
         if sonuc["durum"] == "durduruldu":
             raise Durduruldu()
         return sonuc

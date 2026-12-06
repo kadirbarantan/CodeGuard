@@ -4,8 +4,10 @@ Backend (app/motor/arayuz/tarayici.py) kapsayıcıyı şu klasörlerle başlatı
 
     /testler   ajanın yazdığı Playwright testleri (salt okunur; yalnızca "test" kipinde)
     /cikti     sonuç dosyaları (yazılabilir)
+    /site      yüklenen koddaki statik site (salt okunur; yalnızca koddan başlatmada, belge 40)
 
-Hedef sitenin adresi CODEGUARD_HEDEF_URL ortam değişkenindedir. İki kip vardır:
+Hedef sitenin adresi CODEGUARD_HEDEF_URL ortam değişkenindedir. Koddan başlatmada (CODEGUARD_SITE_KLASORU) betik
+/site'ı kapsayıcının içinde 127.0.0.1:8765'te sunar ve hedef o adres olur; kapsayıcının ağı kapalıdır. İki kip vardır:
 
     kesif   Siteyi gezer (aynı köken, sınırlı derinlik), hiçbir forma dokunmadan her sayfanın etkileşimli
             öğelerini, formlarını, bağlantılarını ve hatalarını çıkarır → /cikti/sayfa_haritasi.json (Sayfa Haritası, K11)
@@ -16,7 +18,10 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit, urlunsplit
 
@@ -28,6 +33,8 @@ TESTLER = Path(os.environ.get("CODEGUARD_TESTLER", "/testler"))
 DERINLIK = int(os.environ.get("CODEGUARD_DERINLIK", "2"))
 EN_FAZLA_SAYFA = int(os.environ.get("CODEGUARD_EN_FAZLA_SAYFA", "15"))
 TEST_BASINA_SURE_SN = int(os.environ.get("CODEGUARD_TEST_SURE_SN", "30"))
+SITE_KLASORU = os.environ.get("CODEGUARD_SITE_KLASORU", "")  # koddan başlatma: statik sitenin klasörü
+SITE_PORTU = 8765
 GIRIS_DENE = os.environ.get("CODEGUARD_GIRIS", "1") != "0"  # giriş isteyen sayfalar için kayıt / giriş dene
 METIN_SINIRI = 2500  # Keşif: sayfa başına metin (aria snapshot) sınırı
 ATLANAN_UZANTILAR = (".pdf", ".zip", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".ico", ".css", ".js",
@@ -304,7 +311,27 @@ def test() -> int:
     return 0  # geçip kalma junit.xml'den okunur
 
 
+class _SessizSunucu(SimpleHTTPRequestHandler):
+    """Statik dosya sunucusu: istek satırlarını yazmaz (kapsayıcı günlüğü pytest çıktısına kalsın)."""
+
+    def log_message(self, *args) -> None:  # noqa: D401
+        pass
+
+
+def site_sunucusu_ac(klasor: str, port: int = SITE_PORTU) -> str:
+    """Yüklenen statik siteyi kapsayıcının içinde sunar (arka plan iş parçacığı; betik bitince kapanır).
+    Adres her kapsayıcıda aynıdır: Keşif'in haritası ile testlerin göreli adresleri uyuşur."""
+    if not Path(klasor).is_dir():
+        raise SystemExit(f"Site klasörü yok: {klasor}")
+    sunucu = ThreadingHTTPServer(("127.0.0.1", port), partial(_SessizSunucu, directory=klasor))
+    threading.Thread(target=sunucu.serve_forever, daemon=True).start()
+    return f"http://127.0.0.1:{port}/"
+
+
 def main() -> int:
+    global HEDEF
+    if SITE_KLASORU:
+        HEDEF = site_sunucusu_ac(SITE_KLASORU)
     if not HEDEF:
         print("CODEGUARD_HEDEF_URL boş.", file=sys.stderr)
         return 2

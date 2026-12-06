@@ -68,6 +68,7 @@ class Baglam:
     bildir: Callable[[dict], None]
     durdu_mu: Callable[[], bool]
     en_fazla_tur: int = 3
+    site: Path | None = None  # koddan başlatma: yüklenen statik sitenin klasörü (url = tarayici.SITE_ADRESI)
     harita: dict | None = None
     dogrulayici: Dogrulayici | None = None
     kesif_bulgulari: list = field(default_factory=list)
@@ -114,7 +115,7 @@ def kesif_bulgulari(harita: dict) -> list[dict]:
 
 def kesif(b: Baglam, durum: Durum) -> Durum:
     b.kontrol()
-    sonuc = tarayici.kesif(b.url, b.calisma / "kesif", durdu_mu=b.durdu_mu)
+    sonuc = tarayici.kesif(b.url, b.calisma / "kesif", durdu_mu=b.durdu_mu, site=b.site)
     if sonuc["durum"] == "durduruldu":
         raise Durduruldu()
     harita = sonuc["harita"]
@@ -124,12 +125,14 @@ def kesif(b: Baglam, durum: Durum) -> Durum:
         neden = ilk.get("hata") or (f"HTTP {ilk['durum']}" if ilk.get("durum") else None) \
             or (sonuc["kapsayici"].get("gunluk_sonu") or "").strip().splitlines()[-1:] or sonuc["durum"]
         neden = neden if isinstance(neden, str) else neden[0]
+        if b.site is not None:
+            raise KesifHatasi(f"Yüklenen site açılamadı: {neden}. Klasörde index.html var mı?")
         kapsayici, kullanici = urlsplit(tarayici.kapsayici_adresi(b.url)), urlsplit(b.url)
         neden = neden.replace(f"{kapsayici.scheme}://{kapsayici.netloc}", f"{kullanici.scheme}://{kullanici.netloc}")
         raise KesifHatasi(f"Siteye ulaşılamadı ({b.url}): {neden}. Adres doğru mu, site açık mı?")
     b.harita = harita
     b.kesif_bulgulari = kesif_bulgulari(harita)
-    b.dogrulayici = Dogrulayici(b.url, b.calisma, harita, durdu_mu=b.durdu_mu)
+    b.dogrulayici = Dogrulayici(b.url, b.calisma, harita, durdu_mu=b.durdu_mu, site=b.site)
     ogeler = sum(len(s["ogeler"]) for s in acilan)
     b.metrik["bugs"] = len(b.kesif_bulgulari)
     ek = []
@@ -144,6 +147,18 @@ def kesif(b: Baglam, durum: Durum) -> Durum:
     b.olay(AJAN_KESIF, "Sandbox", f"Sayfa Haritası çıkarıldı: {len(acilan)} sayfa, {ogeler} etkileşimli öğe"
            + (f"; {', '.join(ek)}" if ek else "") + f" ({harita.get('sure_sn', '?')} sn).", 1)
     return {"tur": 1, "dosyalar": {}, "olasi_hatalar": {}, "turlar": [], "ilerlemesiz": 0}
+
+
+def _eksik_uyarisi(neden: str, test_sayisi: int, kalan: int) -> str:
+    """Model hatasında raporun üstündeki uyarı (frontend başına "Sonuç eksik." koyar; belge 39, 40)."""
+    if test_sayisi == 0:
+        return (f"Model yanıt vermediği için test yazılamadı ({neden}). "
+                "Rapordaki bulgular yalnızca Keşif'ten; biraz sonra yeniden dene.")
+    if kalan:
+        return (f"Model yanıt vermediği için test yazımı erken durdu ({neden}). {kalan} kalan test ajan tarafından "
+                "değerlendirilemedi; bunlar gerçek bir hatayı gösteriyor olabilir.")
+    return (f"Model yanıt vermediği için test yazımı erken durdu ({neden}). "
+            "Bazı akışlar test edilmemiş olabilir.")
 
 
 def kesif_tekil(b: Baglam, test_adresleri: set[str]) -> list[dict]:
@@ -498,8 +513,11 @@ def sonucu_derle(b: Baglam, durum: Durum) -> dict:
     teyitli = {k for k in olasi if sonuclar.get(k, {}).get("durum") == "kaldi"}
     # Son turda hâlâ kalan ama Olası Hata denmeyen testler: rapordan çıkarılır, "incelenecek" olarak listelenir.
     # Model yanıt vermediği için (kota, bağlantı) erken bittiyse çıkarılmaz: ajan bu testleri değerlendiremedi.
-    incelenecek = sorted(k for k, s in sonuclar.items() if s["durum"] == "kaldi" and k not in teyitli)
-    for dosya in ({k.split("::")[0] for k in incelenecek} if not b.llm_hatasi else set()):
+    kalanlar = sorted(k for k, s in sonuclar.items() if s["durum"] == "kaldi" and k not in teyitli)
+    # Model hatasında kalanlar raporda "kaldı" olarak durur (değerlendirilemeyen); incelenecek listesi boş kalır
+    incelenecek = [] if b.llm_hatasi else kalanlar
+    degerlendirilemeyen = kalanlar if b.llm_hatasi else []
+    for dosya in {k.split("::")[0] for k in incelenecek}:
         adlar = {k.split("::")[1] for k in incelenecek if k.startswith(dosya + "::")}
         yeni = denetim.testleri_cikar(dosyalar[dosya], adlar)
         if yeni is not None:
@@ -536,6 +554,8 @@ def sonucu_derle(b: Baglam, durum: Durum) -> dict:
         durumlar = [sonuclar.get(k, {}).get("durum") for k in anahtarlar]
         if any(k in teyitli for k in anahtarlar):
             akis = {"durum": "kaldi"}
+        elif b.llm_hatasi and "kaldi" in durumlar:
+            akis = {"durum": "kaldi", "neden": "Test kaldı; model yanıt vermediği için ajan değerlendiremedi."}
         elif "gecti" in durumlar:
             akis = {"durum": "gecti"}
         else:
@@ -557,8 +577,7 @@ def sonucu_derle(b: Baglam, durum: Durum) -> dict:
         "durum": "tamamlandi", "hata": None,
         "bitis_nedeni": durum.get("bitis_nedeni"),
         "eksik": bool(b.llm_hatasi),
-        "uyari": (f"Sonuç eksik: model yanıt vermedi ({b.llm_hatasi}). {len(incelenecek)} kalan test ajan tarafından "
-                  "değerlendirilemedi; bunlar gerçek bir hatayı gösteriyor olabilir.") if b.llm_hatasi else None,
+        "uyari": _eksik_uyarisi(b.llm_hatasi, test_sayisi, len(degerlendirilemeyen)) if b.llm_hatasi else None,
         "model": b.istemci.model,
         "hedef": b.url,
         "tur_sayisi": len(turlar),
@@ -570,11 +589,13 @@ def sonucu_derle(b: Baglam, durum: Durum) -> dict:
         "test_sayisi": test_sayisi,
         "testler": {"toplam": test_sayisi,
                     "gecti": sum(f["sonuclar"]["gecti"] for f in test_dosyalari),
+                    "kaldi": sum(f["sonuclar"]["kaldi"] for f in test_dosyalari),
                     "olasi_hata": len(teyitli),
                     "calistirilamadi": sum(f["sonuclar"]["calistirilamadi"] for f in test_dosyalari)},
         "olasi_hatalar": olasi_hatalar,
         "test_dosyalari": test_dosyalari,
         "incelenecek_testler": incelenecek,
+        "degerlendirilemeyen_testler": degerlendirilemeyen,
         "geri_cekilenler": durum.get("geri_cekilenler") or [],
         "duzeltilenler": durum.get("duzeltilenler") or [],
         "plan": durum.get("plan"),

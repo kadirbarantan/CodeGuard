@@ -11,6 +11,10 @@ Sınır iki katmanlı:
 Bilgisayarda çalışan bir site (http://localhost:5173 gibi) kapsayıcıdan host.docker.internal adıyla görülür;
 adres otomatik çevrilir.
 
+Koddan başlatma (belge 40): yüklenen koddaki statik site (site=<klasör>) kapsayıcıya /site olarak salt okunur
+bağlanır, calistir.py onu kapsayıcının içinde SITE_ADRESI'nde sunar. Bu kipte kapsayıcının ağı tamamen kapalıdır
+(network_mode="none"): kullanıcının kodu dışarıya hiçbir istek atamaz.
+
     harita = kesif("https://ornek.com", cikti)            # Sayfa Haritası
     sonuc = test("https://ornek.com", testler, cikti)    # ajanın testleri
 """
@@ -30,12 +34,13 @@ from docker.types import Mount
 from app.analiz.standart import junit_oku
 from app.motor.sandbox import SandboxHatasi, _istemci
 
-IMAJ = "codeguard-sandbox-playwright:2"  # :2 (02.12): Keşif sayfa metnini de çıkarır
+IMAJ = "codeguard-sandbox-playwright:3"  # :2 (02.12): sayfa metni; :3 (06.12): koddan başlatma (statik site)
 IMAJ_KLASORU = "sandbox/playwright"
 KULLANICI = "1000:1000"
 GUNLUK_SONU = 4000
 YEREL_ADLAR = {"localhost", "127.0.0.1", "0.0.0.0", "::1", "[::1]"}
 KAPSAYICIDAN_BILGISAYAR = "host.docker.internal"
+SITE_ADRESI = "http://127.0.0.1:8765/"  # koddan başlatmada sitenin kapsayıcının içindeki adresi (calistir.py)
 
 
 @dataclass
@@ -72,10 +77,11 @@ def hazirlik_denetle(imaj: str = IMAJ) -> None:
             istemci.close()
 
 
-def kapsayici_adresi(url: str) -> str:
-    """Bilgisayardaki siteyi kapsayıcıdan görülecek adrese çevirir: localhost → host.docker.internal."""
+def kapsayici_adresi(url: str, site: bool = False) -> str:
+    """Bilgisayardaki siteyi kapsayıcıdan görülecek adrese çevirir: localhost → host.docker.internal.
+    site=True (koddan başlatma): site kapsayıcının içinde, adres olduğu gibi kalır."""
     parca = urlsplit(url)
-    if (parca.hostname or "").lower() in YEREL_ADLAR:
+    if not site and (parca.hostname or "").lower() in YEREL_ADLAR:
         netloc = KAPSAYICIDAN_BILGISAYAR + (f":{parca.port}" if parca.port else "")
         return urlunsplit((parca.scheme, netloc, parca.path or "/", parca.query, ""))
     return urlunsplit((parca.scheme, parca.netloc, parca.path or "/", parca.query, ""))
@@ -89,22 +95,30 @@ def _cikti_klasoru(cikti: Path | str | None) -> Path:
 
 
 def _calistir(kip: str, url: str, cikti: Path, *, testler: Path | None, sinirlar: Sinirlar, imaj: str,
-              durdu_mu=None, ortam: dict | None = None) -> dict:
-    """Bir kapsayıcıyı K5 kurallarıyla çalıştırır; süre dolar ya da Durdur'a basılırsa durdurur, her durumda siler."""
+              durdu_mu=None, ortam: dict | None = None, site: Path | None = None) -> dict:
+    """Bir kapsayıcıyı K5 kurallarıyla çalıştırır; süre dolar ya da Durdur'a basılırsa durdurur, her durumda siler.
+    site: koddan başlatmada statik sitenin klasörü (salt okunur /site, ağ kapalı)."""
     istemci = _istemci()
     mounts = [Mount(target="/cikti", source=str(cikti), type="bind", read_only=False)]
     if testler is not None:
         mounts.append(Mount(target="/testler", source=str(testler), type="bind", read_only=True))
+    if site is not None:
+        mounts.append(Mount(target="/site", source=str(Path(site).resolve()), type="bind", read_only=True))
+        ag = {"network_mode": "none"}
+        hedef = {"CODEGUARD_SITE_KLASORU": "/site"}
+    else:
+        ag = {"network_mode": "bridge",
+              "extra_hosts": {KAPSAYICIDAN_BILGISAYAR: "host-gateway"}}  # Linux'ta da bilgisayardaki siteye ulaşılsın
+        hedef = {"CODEGUARD_HEDEF_URL": kapsayici_adresi(url)}
     sure_sn = sinirlar.kesif_sure_sn if kip == "kesif" else sinirlar.test_sure_sn
     try:
         kapsayici = istemci.containers.create(
             imaj,
             command=[kip],
             mounts=mounts,
-            network_mode="bridge",
-            extra_hosts={KAPSAYICIDAN_BILGISAYAR: "host-gateway"},  # Linux'ta da bilgisayardaki siteye ulaşılsın
+            **ag,
             environment={
-                "CODEGUARD_HEDEF_URL": kapsayici_adresi(url),
+                **hedef,
                 "CODEGUARD_DERINLIK": str(sinirlar.derinlik),
                 "CODEGUARD_EN_FAZLA_SAYFA": str(sinirlar.en_fazla_sayfa),
                 "CODEGUARD_TEST_SURE_SN": str(sinirlar.test_basina_sn),
@@ -189,12 +203,12 @@ def _jsonl(yol: Path) -> list[dict]:
 
 
 def kesif(url: str, cikti: Path | str | None = None, *, sinirlar: Sinirlar | None = None, imaj: str = IMAJ,
-          durdu_mu=None) -> dict:
+          durdu_mu=None, site: Path | None = None) -> dict:
     """Siteyi gezer ve Sayfa Haritası'nı çıkarır (forma dokunmaz). Dönen: {"durum", "harita", "kapsayici"}.
     durum: tamam | zaman_asimi | bellek_asimi | calisma_hatasi | durduruldu."""
     cikti = _cikti_klasoru(cikti)
     kapsayici = _calistir("kesif", url, cikti, testler=None, sinirlar=sinirlar or Sinirlar(), imaj=imaj,
-                          durdu_mu=durdu_mu)
+                          durdu_mu=durdu_mu, site=site)
     dosya = cikti / "sayfa_haritasi.json"
     harita = json.loads(dosya.read_text(encoding="utf-8")) if dosya.is_file() else None
     if harita:
@@ -204,7 +218,7 @@ def kesif(url: str, cikti: Path | str | None = None, *, sinirlar: Sinirlar | Non
 
 
 def test(url: str, testler: Path | str, cikti: Path | str | None = None, *, sinirlar: Sinirlar | None = None,
-         imaj: str = IMAJ, durdu_mu=None, secili: list[str] | None = None) -> dict:
+         imaj: str = IMAJ, durdu_mu=None, secili: list[str] | None = None, site: Path | None = None) -> dict:
     """Ajanın Playwright testlerini çalıştırır. Dönen:
     {"durum", "testler" (JUnit özeti), "hatalar", "etkilesimler", "gorunen", "olaylar", "kapsayici"}.
     secili: yalnızca bu adlardaki test fonksiyonları çalışır (ortam hatasında yeniden deneme; pytest -k)."""
@@ -217,7 +231,7 @@ def test(url: str, testler: Path | str, cikti: Path | str | None = None, *, sini
         adlar = sorted({a for a in secili if a.replace("_", "").isalnum()})
         ortam = {"PYTEST_ADDOPTS": '-k "' + " or ".join(adlar) + '"'} if adlar else None
     kapsayici = _calistir("test", url, cikti, testler=testler, sinirlar=sinirlar or Sinirlar(), imaj=imaj,
-                          durdu_mu=durdu_mu, ortam=ortam)
+                          durdu_mu=durdu_mu, ortam=ortam, site=site)
     junit = junit_oku(cikti / "junit.xml")
     return {
         "durum": _durum(kapsayici, junit is not None),

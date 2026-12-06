@@ -6,6 +6,7 @@ backend klasöründe, .venv açıkken ve Docker Desktop çalışırken; gelişti
     python -m http.server 8080 --directory ornekler/gorev-panosu
 
     python araclar/arayuz_ajan_dene.py http://localhost:8080 --sahte      (anahtarsız; sahte senaryo)
+    python araclar/arayuz_ajan_dene.py --kod ornekler/gorev-panosu --sahte (koddan başlatma: statik site, belge 40)
     python araclar/arayuz_ajan_dene.py http://localhost:8080              (Gemini; backend/.env'deki anahtar)
 
 --karsilastir <json>: bulunan Olası Hataları cevap anahtarıyla eşleştirir (varsayılan: geliştirme sitesininki,
@@ -79,17 +80,22 @@ def llm_kur(sahte: bool, klasor: Path) -> LLMIstemcisi:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("adres", help="Test edilecek sitenin adresi, ör. http://localhost:8080")
+    ap.add_argument("adres", nargs="?", help="Test edilecek sitenin adresi, ör. http://localhost:8080")
+    ap.add_argument("--kod", help="Adres yerine yüklenen kod gibi bir klasör (statik site; kapsayıcının içinde açılır)")
     ap.add_argument("--sahte", action="store_true", help="Anahtarsız: UI ajanlarının yanıtları sahte senaryodan")
     ap.add_argument("--tur", type=int, default=arayuz.EN_FAZLA_TUR, help="En fazla tur (varsayılan 3)")
     ap.add_argument("--karsilastir", default=str(VARSAYILAN_ANAHTAR), help="Cevap anahtarı (bilinen hatalar JSON)")
     ap.add_argument("--cikti", help="Çıktı klasörü (varsayılan ajan-ciktilari/arayuz-<zaman>)")
     a = ap.parse_args()
+    if bool(a.adres) == bool(a.kod):
+        ap.error("Ya site adresi ya da --kod <klasör> ver.")
 
     klasor = Path(a.cikti or BACKEND / "ajan-ciktilari" / f"arayuz-{time.strftime('%Y%m%d-%H%M%S')}").resolve()
     klasor.mkdir(parents=True, exist_ok=True)
     llm = llm_kur(a.sahte, klasor)
-    secim = {"kaynak": "url", "url": a.adres, "tur": ["arayuz"], "alan": "web"}
+    secim = ({"kaynak": "url", "url": a.adres, "tur": ["arayuz"], "alan": "web"} if a.adres else
+             {"kaynak": "kod", "tur": ["arayuz"], "alan": "web", "baslatmaKomutu": ""})
+    kaynak = Path(a.kod).resolve() if a.kod else None
     baslangic = time.monotonic()
 
     def bildir(olay: dict) -> None:
@@ -98,7 +104,7 @@ def main() -> int:
               f"  (etkileşim {m.get('uiCovered')}/{m.get('uiTotal')}, geçen {m.get('passed')}, olası hata {m.get('bugs')},"
               f" çalıştırılamadı {m.get('calistirilamadi')})", flush=True)
 
-    sonuc = arayuz.arayuz_testi(secim, kaynak=None, llm=llm, calisma=klasor, bildir=bildir, durdu_mu=lambda: False,
+    sonuc = arayuz.arayuz_testi(secim, kaynak=kaynak, llm=llm, calisma=klasor, bildir=bildir, durdu_mu=lambda: False,
                                 en_fazla_tur=a.tur)
     sonuc["token"] = llm.ozet()
     (klasor / "sonuc.json").write_text(json.dumps(sonuc, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
@@ -112,7 +118,9 @@ def main() -> int:
     print(f"\n== Sonuç ({time.monotonic() - baslangic:.0f} sn, {sonuc['tur_sayisi']} tur; {sonuc.get('bitis_nedeni')})")
     print(f"Testler: {t['toplam']} ({t['gecti']} geçti, {t['olasi_hata']} Olası Hata, {t['calistirilamadi']} çalıştırılamadı)"
           + (f"; incelenecek (çıkarılan) {len(sonuc['incelenecek_testler'])}: {', '.join(sonuc['incelenecek_testler'])}"
-             if sonuc["incelenecek_testler"] else ""))
+             if sonuc["incelenecek_testler"] else "")
+          + (f"; değerlendirilemeyen (kaldı, model yanıt vermedi) {len(sonuc['degerlendirilemeyen_testler'])}"
+             if sonuc.get("degerlendirilemeyen_testler") else ""))
     print(f"Etkileşim kapsamı: {e['kapsanan']}/{e['toplam']} (ilk tur {sonuc['ilk_etkilesim']})")
     for s in sonuc["sayfalar"]:
         print(f"  {s['yol']:<22} {s['kapsanan']}/{s['toplam']}" + (f"  eksik: {', '.join(s['eksik'])}" if s["eksik"] else ""))

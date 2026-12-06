@@ -72,7 +72,7 @@ python araclar/sandbox_dene.py ornekler/blog-api sandbox/python/guvenlik-testler
 ## Arayüz testi: sandbox ve UI ajanları (Faz 5, belge 33 ve 36)
 Keşif ve Arayüz (E2E) testleri ayrı bir imajda çalışır: Python + Playwright + Chromium (~1 GB, D diskindeki Docker verisine).
 ```
-docker build -t codeguard-sandbox-playwright:2 sandbox/playwright   # imajı kur (bir kez, birkaç dakika; :1 kurulduysa :2 de kurulur)
+docker build -t codeguard-sandbox-playwright:3 sandbox/playwright   # imajı kur (bir kez; eski etiket kurulduysa :3 kısa sürer)
 python -m http.server 8080 --directory ornekler/gorev-panosu        # geliştirme sitesi (ayrı pencerede)
 python araclar/arayuz_dene.py http://localhost:8080 ornekler/gorev-panosu-referans-testler
 python araclar/arayuz_ajan_dene.py http://localhost:8080 --sahte   # UI ajanları, anahtarsız (sahte senaryo)

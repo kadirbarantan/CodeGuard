@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import { TriangleAlert } from 'lucide-react'
 import ReportHeader from './ReportHeader'
 import CoverageDonut from './CoverageDonut'
 import SummaryCards from './SummaryCards'
@@ -28,7 +29,8 @@ const BACKEND_NOTU = 'Bu özellik backend bağlandığında aktif olacak.'
 // Seçili sekme / dosya / odak satırı / odak akışı burada tutulur.
 // ust: birden fazla test grubu varsa özet kartının en üstünde duran grup geçişi
 function KodRaporu({ report, ust }) {
-  const urlModu = report.kaynak === 'url'
+  // Satır kapsaması yoksa (URL ya da koddan yalnızca Arayüz, belge 40) rapor etkileşim kapsamıyla gösterilir
+  const urlModu = report.kaynak === 'url' || !report.coverage
   // Kaynak kod varsa rapor Kod Yorumu ile açılır: önce kodun ne yaptığı, sonra kapsaması
   const [sekme, setSekme] = useState(urlModu ? 'arayuz' : report.kodYorumu ? 'yorum' : 'kod')
   const [aktifYol, setAktifYol] = useState(null) // null: CodeTab sıralamadaki ilk dosyayı açar
@@ -82,6 +84,16 @@ function KodRaporu({ report, ust }) {
       <VurguKart baslik="Test Özeti" govde="space-y-4 p-5 sm:p-6">
         {ust}
         <p className="rounded-xl bg-ai-bg px-4 py-2.5 text-sm text-ai-text">{ozetCumlesi}</p>
+        {report.eksik && (
+          // Model (kota, bağlantı) yüzünden test erken bitti: sayılar eksik olabilir (belge 39, 40)
+          <div role="status" className="flex items-start gap-2.5 rounded-xl border border-warn/40 bg-warn-bg px-4 py-2.5 text-sm text-warn-text">
+            <TriangleAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+            <p>
+              <span className="font-semibold">Sonuç eksik. </span>
+              {report.uyari || 'Yapay zekâ modeli yanıt vermediği için test erken bitti; bazı testler değerlendirilemedi.'}
+            </p>
+          </div>
+        )}
         <div className="flex flex-col items-center gap-5 lg:flex-row">
         {urlModu ? (
           <CoverageDonut yuzde={etkilesimYuzde} etiket="Etkileşim" />
