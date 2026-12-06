@@ -1,0 +1,12 @@
+{
+  "proje": "gorev-panosu",
+  "tur": "arayuz",
+  "aciklama": "Arayüz ajanının geliştirme sitesi (blog-api'nin arayüzdeki karşılığı). Hatalar, sayfada yazan davranış (etiket, ipucu, düğme adı) ile sitenin gerçek davranışı arasındaki farklardır. Değerlendirmede kullanılmaz. Ayrıntı: README.md.",
+  "hatalar": [
+    {"no": 1, "sayfa": "/kayit.html", "akis": "Kayıt olma", "dosya": "kayit.js", "satir": 12, "birim": "kayit.js::kayitDenetle", "ozet": "Şifre ipucu \"En az 8 karakter\" diyor; 6–7 karakterlik şifre kabul ediliyor ve kullanıcı görevlere gidiyor."},
+    {"no": 2, "sayfa": "/gorevler.html", "akis": "Görev tamamlama", "dosya": "gorevler.js", "satir": 20, "birim": "gorevler.js::kalanYazisi", "ozet": "\"N görev kaldı\" tamamlanan görevleri de sayıyor (2 görevden 1'i tamamlanınca \"2 görev kaldı\")."},
+    {"no": 3, "sayfa": "/gorevler.html", "akis": "Görevleri filtreleme", "dosya": "gorevler.js", "satir": 29, "birim": "gorevler.js::goster", "ozet": "\"Tamamlanan\" filtresi tamamlanmamış görevleri gösteriyor."},
+    {"no": 4, "sayfa": "/", "akis": "Ana sayfadan gezinme", "dosya": "index.html", "satir": 16, "birim": null, "ozet": "Ana sayfa menüsündeki \"İletişim\" bağlantısı iletisim.htm'e gidiyor (404)."},
+    {"no": 5, "sayfa": "/iletisim.html", "akis": "İletişim formu gönderme", "dosya": "iletisim.js", "satir": 17, "birim": "iletisim.js::iletisimDenetle", "ozet": "\"Mesaj *\" zorunlu alan olarak işaretli; boş mesaj gönderiliyor ve teşekkür yazısı çıkıyor."}
+  ]
+}

@@ -1,0 +1,42 @@
+[
+  {
+    "test": "test_kisa_sifre_reddedilir",
+    "flow": "Kayıt olma",
+    "page": "/kayit.html",
+    "title": "8 karakterden kısa şifreyle hesap açılabiliyor",
+    "reason": "Şifre alanının ipucu \"En az 8 karakter olmalı.\" diyor. 7 karakterlik şifreyle uyarı çıkmadı ve Görevlerim sayfası açıldı.",
+    "page_text": "En az 8 karakter olmalı."
+  },
+  {
+    "test": "test_kalan_sayisi_tamamlananlari_saymaz",
+    "flow": "Görev tamamlama",
+    "page": "/gorevler.html",
+    "title": "\"N görev kaldı\" tamamlanan görevleri de sayıyor",
+    "reason": "Sayaç kalan görevleri gösteriyor. İki görevden biri tamamlanınca \"1 görev kaldı\" yerine \"2 görev kaldı\" yazdı.",
+    "page_text": "görev kaldı"
+  },
+  {
+    "test": "test_tamamlanan_filtresi",
+    "flow": "Görevleri filtreleme",
+    "page": "/gorevler.html",
+    "title": "\"Tamamlanan\" filtresi tamamlanmamış görevleri gösteriyor",
+    "reason": "Düğmenin adı yalnızca tamamlanan görevleri göstermesi gerektiğini söylüyor. Filtre seçilince tamamlanmamış görev listelendi.",
+    "page_text": "Tamamlanan"
+  },
+  {
+    "test": "test_bos_mesaj_reddedilir",
+    "flow": "İletişim formu gönderme",
+    "page": "/iletisim.html",
+    "title": "Zorunlu \"Mesaj\" alanı boşken form gönderiliyor",
+    "reason": "\"Mesaj *\" yıldızla zorunlu işaretli. Boş mesajla uyarı çıkmadı, teşekkür yazısı gösterildi.",
+    "page_text": "* ile işaretli alanlar zorunludur."
+  },
+  {
+    "test": "test_ana_sayfadan_iletisim",
+    "flow": "Sayfalar arası gezinme",
+    "page": "/",
+    "title": "Ana sayfadaki \"İletişim\" bağlantısı açılmıyor",
+    "reason": "Menüdeki \"İletişim\" bağlantısının İletişim sayfasını açması beklenir. Bağlantı bulunmayan bir adrese gidiyor.",
+    "page_text": "İletişim"
+  }
+]
