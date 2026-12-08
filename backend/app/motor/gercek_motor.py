@@ -42,7 +42,7 @@ ORNEKLER = BACKEND / "ornekler"
 SAHTE_SENARYOLAR = ORNEKLER / "sahte-ajan"
 
 DIL_ADLARI = {"csharp": "C#", "js": "JavaScript / TypeScript", "php": "PHP", "python": "Python"}
-BIRIM_DILLERI = ("python", "js", "csharp")  # gerçek motorun birim testi yapabildiği diller (sandbox imajı olanlar)
+BIRIM_DILLERI = ("python", "js", "csharp", "php")  # gerçek motorun birim testi yapabildiği diller (sandbox imajı olanlar)
 TUR_ADLARI = {"birim": "Birim", "arayuz": "Arayüz", "kullanilabilirlik": "Kullanılabilirlik", "erisilebilirlik": "Erişilebilirlik"}
 DESTEKLENMIYOR = "Bu seçim henüz desteklenmiyor"
 # Docker denetiminin en uzun süresi: POST /runs sitenin 30 sn'lik bekleme sınırından önce yanıt versin
@@ -65,7 +65,7 @@ def desteklenmiyor(secim) -> str | None:
               "deneyebilirsin." if kod_turleri else "")
         return f"{DESTEKLENMIYOR}: {' ve '.join(digerleri)} testi gerçek motora sonraki adımlarda eklenecek.{ek}"
     if "birim" in secim.tur and secim.dil not in BIRIM_DILLERI:
-        return (f"{DESTEKLENMIYOR}: gerçek test motoru birim testini şimdilik Python, JavaScript / TypeScript ve C# "
+        return (f"{DESTEKLENMIYOR}: gerçek test motoru birim testini Python, JavaScript / TypeScript, C# ve PHP "
                 f"kodunda yapıyor; {DIL_ADLARI.get(secim.dil, secim.dil)} sonraki adımlarda eklenecek.")
     if "arayuz" in secim.tur:
         return arayuz.desteklenmiyor(secim)
