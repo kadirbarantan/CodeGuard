@@ -1,0 +1,1 @@
+Kalan dört test sayfada yazan kuralı doğru denetliyor; site farklı davrandığı için Olası Hata olarak işaretlendi. Kapsanmayan menü bağlantıları ve "Tümü" filtresi için testler eklendi.

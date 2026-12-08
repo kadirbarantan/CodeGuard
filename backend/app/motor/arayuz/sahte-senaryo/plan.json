@@ -1,0 +1,27 @@
+{
+  "flows": [
+    {"name": "Kayıt olma", "page": "/kayit.html", "priority": 1,
+     "steps": ["Ad soyad, E-posta, Şifre ve Şifre (tekrar) alanlarını doldur", "\"Hesap oluştur\" düğmesine bas"],
+     "checks": ["Geçerli bilgilerle Görevlerim sayfası açılır", "Boş ad, geçersiz e-posta ve eşleşmeyen şifrede uyarı çıkar",
+                "Şifre ipucu \"En az 8 karakter olmalı.\": 7 karakterlik şifre reddedilir", "Aynı e-postayla ikinci kayıt reddedilir"]},
+    {"name": "Giriş yapma", "page": "/giris.html", "priority": 1,
+     "steps": ["E-posta ve Şifre alanlarını doldur", "\"Giriş yap\" düğmesine bas"],
+     "checks": ["Boş alanlarda uyarı çıkar", "Yanlış şifrede uyarı çıkar", "Doğru bilgilerle Görevlerim sayfası açılır"]},
+    {"name": "Görev ekleme ve silme", "page": "/gorevler.html", "priority": 1,
+     "steps": ["Görev başlığı ve Öncelik seç", "\"Görev ekle\"", "satırdaki \"sil\" düğmesi"],
+     "checks": ["Eklenen görev listede görünür", "Boş başlık reddedilir", "Silinen görev listeden kalkar"]},
+    {"name": "Görev tamamlama", "page": "/gorevler.html", "priority": 1,
+     "steps": ["Satırdaki onay kutusunu işaretle"],
+     "checks": ["\"N görev kaldı\" yalnızca tamamlanmamış görevleri sayar"]},
+    {"name": "Görevleri filtreleme", "page": "/gorevler.html", "priority": 2,
+     "steps": ["Tümü, Aktif ve Tamamlanan düğmeleri"],
+     "checks": ["Aktif yalnızca tamamlanmamışları, Tamamlanan yalnızca tamamlananları, Tümü hepsini gösterir"]},
+    {"name": "İletişim formu gönderme", "page": "/iletisim.html", "priority": 2,
+     "steps": ["Ad *, E-posta *, Konu ve Mesaj * alanlarını doldur", "\"Gönder\""],
+     "checks": ["Teşekkür yazısı çıkar", "Yıldızlı (zorunlu) alanlar boşken gönderilmez", "Karakter sayacı yazılanı sayar"]},
+    {"name": "Sayfalar arası gezinme", "page": "/", "priority": 3,
+     "steps": ["Menüdeki ve ana sayfadaki bağlantılara tıkla", "Çıkış yap"],
+     "checks": ["Her bağlantı başlığıyla doğru sayfayı açar", "Girişsiz Görevlerim giriş sayfasına yönlendirir"]}
+  ],
+  "setup_note": "Görevlerim sayfası giriş ister: her testte önce kayıt olunur (yerel depo her testte boştur)."
+}

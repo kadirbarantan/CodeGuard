@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Görevlerim · Görev Panosu</title>
+  <link rel="stylesheet" href="stil.css">
+</head>
+<body>
+  <header>
+    <nav aria-label="Ana menü">
+      <a class="logo" href="index.html">Görev Panosu</a>
+      <a href="gorevler.html">Görevlerim</a>
+      <a href="iletisim.html">İletişim</a>
+      <button type="button" class="ikincil" id="cikis">Çıkış yap</button>
+    </nav>
+  </header>
+  <main>
+    <h1>Görevlerim</h1>
+    <p>Giriş yapmadan bu sayfa açılmaz; giriş sayfasına yönlendirilirsin.</p>
+    <form id="gorev-formu" novalidate>
+      <label>Görev başlığı
+        <input id="gorev-baslik" name="baslik" maxlength="80">
+      </label>
+      <label>Öncelik
+        <select id="gorev-oncelik" name="oncelik">
+          <option value="dusuk">Düşük</option>
+          <option value="orta" selected>Orta</option>
+          <option value="yuksek">Yüksek</option>
+        </select>
+      </label>
+      <p class="hata" id="gorev-hata" role="alert"></p>
+      <button type="submit">Görev ekle</button>
+    </form>
+    <div class="filtreler" role="group" aria-label="Görev filtresi">
+      <button type="button" data-filtre="tumu" aria-pressed="true">Tümü</button>
+      <button type="button" data-filtre="aktif" aria-pressed="false">Aktif</button>
+      <button type="button" data-filtre="tamamlanan" aria-pressed="false">Tamamlanan</button>
+    </div>
+    <p id="kalan" aria-live="polite">Tamamlanmamış görevlerin sayısı burada görünür.</p>
+    <ul class="gorev-listesi" id="gorev-listesi"></ul>
+  </main>
+  <script src="ortak.js"></script>
+  <script src="gorevler.js"></script>
+</body>
+</html>

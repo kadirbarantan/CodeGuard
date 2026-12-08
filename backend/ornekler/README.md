@@ -71,4 +71,35 @@ Kapsanmayan satırlar bilerek bırakıldı (ör. `is_debug`, uzun içerikli `oze
 
 ### Henüz olmayanlar
 
-Sitedeki örnek rapordaki (frontend mock) JavaScript ve arayüz hataları bu projede henüz yok. Arayüz testi (Faz 5) için projeye basit bir web arayüzü eklenince onlar da eklenecek.
+Sitedeki örnek rapordaki (frontend mock) JavaScript hataları bu projede yok. Arayüz testi (Faz 5) için ayrı bir geliştirme sitesi eklendi: aşağıdaki gorev-panosu.
+
+## gorev-panosu (statik HTML + JavaScript; Arayüz testi, belge 33)
+
+Arayüz (E2E) ajanının geliştirme sitesi: blog-api'nin arayüzdeki karşılığı. Kayıt, giriş, görev ekleme / tamamlama /
+silme / filtreleme ve iletişim formu. Sunucu tarafı yok; veriler tarayıcının yerel deposunda. Ajanın istemleri bu
+siteye bakılarak ayarlanabilir; **değerlendirmede kullanılmaz** (değerlendirme sitesi ayrı, ajan donana kadar repoya girmez).
+
+Açmak için (backend klasöründe): `python -m http.server 8080 --directory ornekler/gorev-panosu` → http://localhost:8080
+
+Hatalar, sayfada yazan davranış (etiket, ipucu, düğme ya da yazı) ile sitenin gerçek davranışı arasındaki farklardır:
+arayüzde "kahin" sayfanın kendi metnidir. Kodda hataları ele veren yorum yok.
+
+| # | Sayfa · akış | Sayfada yazan | Gerçek davranış | Yer | Yakalayan referans testi |
+|---|---|---|---|---|---|
+| 1 | `/kayit.html` · Kayıt olma | Şifre "En az 8 karakter olmalı." | 6–7 karakterlik şifre kabul ediliyor | `kayit.js:12` | `test_kayit.py::test_sekiz_karakterden_kisa_sifre_reddedilir` |
+| 2 | `/gorevler.html` · Görev tamamlama | "N görev kaldı" | Tamamlananlar da sayılıyor (2 görevden 1'i bitince "2 görev kaldı") | `gorevler.js:20` | `test_gorevler.py::test_kalan_sayisi_yalnizca_tamamlanmamislari_sayar` |
+| 3 | `/gorevler.html` · Filtreleme | "Tamamlanan" filtresi | Tamamlanmamış görevleri gösteriyor | `gorevler.js:29` | `test_gorevler.py::test_tamamlanan_filtresi_yalnizca_tamamlananlari_gosterir` |
+| 4 | `/` · Gezinme | Menüde "İletişim" | `iletisim.htm`'e gidiyor (404); diğer sayfaların menüsü doğru | `index.html:16` | `test_gezinme.py::test_ana_sayfadan_iletisim` |
+| 5 | `/iletisim.html` · Form gönderme | "Mesaj *" ve "* ile işaretli alanlar zorunludur." | Boş mesaj gönderiliyor, teşekkür yazısı çıkıyor | `iletisim.js:17` | `test_iletisim.py::test_bos_mesaj_reddedilir` |
+
+- **#4 Keşif'te de görünür:** Sayfa Haritası'nda kırık bağlantı olarak (`/iletisim.htm`, HTTP 404, bağlantı veren `/`).
+- **Referans testler** (`gorev-panosu-referans-testler/`, pytest + Playwright): 27 test, 22 geçti, **5 kaldı**.
+  Hatalar düzeltilmiş kopyada 27/27. Etkileşim kapsamı %89,3 (28 öğeden 25'i; kapsanmayan: "Tümü" düğmesi,
+  menüdeki "Görevlerim" ve "Kayıt ol").
+- **Cevap anahtarı** `gorev-panosu-bilinen-hatalar.json`: birimdeki alanlara ek olarak `sayfa` ve `akis`
+  (Arayüz'de yakalanan hata sayfa ve akışla eşleştirilir; ayrıntı belge 33).
+
+```
+python -m http.server 8080 --directory ornekler/gorev-panosu      # ayrı pencerede
+python araclar/arayuz_dene.py http://localhost:8080 ornekler/gorev-panosu-referans-testler
+```

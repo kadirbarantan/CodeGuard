@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kayıt ol · Görev Panosu</title>
+  <link rel="stylesheet" href="stil.css">
+</head>
+<body>
+  <header>
+    <nav aria-label="Ana menü">
+      <a class="logo" href="index.html">Görev Panosu</a>
+      <a href="gorevler.html">Görevlerim</a>
+      <a href="giris.html">Giriş yap</a>
+      <a href="kayit.html">Kayıt ol</a>
+      <a href="iletisim.html">İletişim</a>
+    </nav>
+  </header>
+  <main>
+    <h1>Kayıt ol</h1>
+    <form id="kayit-formu" novalidate>
+      <label>Ad soyad
+        <input id="ad" name="ad" autocomplete="name">
+      </label>
+      <label>E-posta
+        <input id="eposta" name="eposta" type="email" autocomplete="email">
+      </label>
+      <label>Şifre
+        <input id="sifre" name="sifre" type="password" autocomplete="new-password" aria-describedby="sifre-ipucu">
+      </label>
+      <span class="ipucu" id="sifre-ipucu">En az 8 karakter olmalı.</span>
+      <label>Şifre (tekrar)
+        <input id="sifre-tekrar" name="sifre-tekrar" type="password" autocomplete="new-password">
+      </label>
+      <p class="hata" id="kayit-hata" role="alert"></p>
+      <button type="submit">Hesap oluştur</button>
+    </form>
+    <p>Hesabın var mı? <a href="giris.html">Giriş yap</a></p>
+  </main>
+  <script src="ortak.js"></script>
+  <script src="kayit.js"></script>
+</body>
+</html>
