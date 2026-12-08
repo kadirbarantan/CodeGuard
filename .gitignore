@@ -22,3 +22,6 @@ backend/yuklemeler/
 
 # Birim ajanı deneme çıktıları (araclar/ajan_dene.py: testler, istemler, ham sonuçlar)
 backend/ajan-ciktilari/
+
+# K7 ölçümü (araclar/olcum.py): ham çalıştırmalar; özet tablo belgeye ayrıca konur
+backend/olcum-sonuclari/
