@@ -224,6 +224,20 @@ def _test_bul(metin: str, dosyalar: dict[str, str]) -> str | None:
     return None
 
 
+# Testin kendi hatası (içe aktarma, ad, çağrı biçimi): kalan test fixed_tests gerekçesiyle düzeltilebilir.
+# Bunun dışındaki kalışlar beklenti uyuşmazlığıdır (assert / expect ya da koddan gelen istisna): beklenti koda uydurulamaz.
+_KENDI_HATASI = re.compile(
+    r"^(?:[\w.]+\.)?(?:ImportError|ModuleNotFoundError|NameError|UnboundLocalError|SyntaxError|IndentationError|TypeError"
+    r"|AttributeError|ReferenceError)\b"
+    r"|fixture '[^']*' not found|collection failure|Cannot find module|is not (?:a function|defined|a constructor|iterable)")
+
+
+def testin_kendi_hatasi_mi(mesaj: str) -> bool:
+    """Kalan testin mesajı testin kendi hatasını mı gösteriyor? Boş mesajda kilit uygulanmaz (True)."""
+    satirlar = (mesaj or "").strip().splitlines()
+    return not satirlar or bool(_KENDI_HATASI.search(satirlar[0].strip()))
+
+
 def _yazimi_uygula(b: Baglam, yazmalar: list[dict], dosyalar: dict[str, str], olasi_hatalar: dict, tur: int,
                    kalanlar: set[str] = frozenset()) -> dict:
     """write_tests çağrılarını uygular: yol kuralı, sözdizimi, hile denetimi, Olası Hata işaretleri ve kilidi.
@@ -235,11 +249,13 @@ def _yazimi_uygula(b: Baglam, yazmalar: list[dict], dosyalar: dict[str, str], ol
 
     Kalan test kilidi: son turda kalan ve işaretlenmeyen bir test yalnızca fixed_tests'te gerekçesi yazılırsa
     değiştirilebilir (testin kendi hatası). Gerekçesiz değişiklik ya da silme geri alınır; böylece ajan beklentiyi
-    kodun davranışına uyduramaz, senaryoyu ya da parametreyi sessizce silemez.
+    kodun davranışına uyduramaz, senaryoyu ya da parametreyi sessizce silemez. Test beklenti uyuşmazlığıyla kaldıysa
+    (testin_kendi_hatasi_mi değil) gerekçe de yetmez; yalnızca aynı çağrıda aynı dosyada bir Olası Hata işaretlenirse
+    (ör. tablodaki hatalı durum ayrı teste alınıp işaretlenir) değişiklik kabul edilir. kalanlar sözlükse {anahtar: mesaj}.
     """
     sonuc = {"sozdizimi": [], "dosya_retleri": [], "reddedilenler": [], "yazilan": [], "silinen": [], "gecersiz_yol": [],
              "yeni_olasi_hata": [], "notlar": [], "geri_cekilen": [], "kilit_geri_alinan": [], "kalan_geri_alinan": [],
-             "duzeltilen": []}
+             "duzeltilen": [], "beklenti_geri_alinan": []}
     onceki = dict(dosyalar)
     # 1) Geri çekilen işaretler (testin kendisi yanlışsa)
     for arg in yazmalar:
@@ -316,8 +332,11 @@ def _yazimi_uygula(b: Baglam, yazmalar: list[dict], dosyalar: dict[str, str], ol
         if ayni_test_mi(fonksiyon_kaynagi(dosyalar[dosya], ad, dosya) if dosya in dosyalar else None, eski, dosya):
             continue
         if k in gerekceler:
-            sonuc["duzeltilen"].append({"test": k, "gerekce": gerekceler[k], "tur": tur})
-            continue
+            mesaj = kalanlar.get(k, "") if isinstance(kalanlar, dict) else ""
+            if testin_kendi_hatasi_mi(mesaj) or any(anahtar_coz(i)[0] == dosya for i in isaretlenecek):
+                sonuc["duzeltilen"].append({"test": k, "gerekce": gerekceler[k], "tur": tur})
+                continue
+            sonuc["beklenti_geri_alinan"].append(k)
         if dosya not in dosyalar:
             dosyalar[dosya] = onceki[dosya]
         else:
@@ -404,7 +423,7 @@ def _yazici_konusmasi(b: Baglam, konusma, yanit: Yanit, dosyalar: dict, olasi_ha
     kaynak_turu = durtme = 0
     toplam = {"sozdizimi": [], "dosya_retleri": [], "reddedilenler": [], "yazilan": [], "silinen": [], "gecersiz_yol": [],
               "yeni_olasi_hata": [], "notlar": [], "geri_cekilen": [], "kilit_geri_alinan": [], "kalan_geri_alinan": [],
-              "duzeltilen": [], "kaynak_istegi": 0, "hizli_sozdizimi": 0, "yazildi": False}
+              "duzeltilen": [], "beklenti_geri_alinan": [], "kaynak_istegi": 0, "hizli_sozdizimi": 0, "yazildi": False}
     while True:
         b.kontrol()
         yazmalar = [c for c in yanit.arac_cagrilari if c.ad == "write_tests"]
@@ -413,7 +432,7 @@ def _yazici_konusmasi(b: Baglam, konusma, yanit: Yanit, dosyalar: dict, olasi_ha
         if yazmalar:
             sonuc = _yazimi_uygula(b, [c.argumanlar for c in yazmalar], dosyalar, olasi_hatalar, tur, kalanlar)
             for alan in ("sozdizimi", "dosya_retleri", "reddedilenler", "yazilan", "silinen", "gecersiz_yol", "yeni_olasi_hata",
-                         "notlar", "geri_cekilen", "kilit_geri_alinan", "kalan_geri_alinan", "duzeltilen"):
+                         "notlar", "geri_cekilen", "kilit_geri_alinan", "kalan_geri_alinan", "duzeltilen", "beklenti_geri_alinan"):
                 toplam[alan] += sonuc[alan]
             toplam["yazildi"] = True
             if sonuc["sozdizimi"] and hizli < b.hizli_duzeltme_siniri:
@@ -484,11 +503,17 @@ _YOL_KURALI = {
 
 
 def _reddedilen_metni(reddedilenler: list[dict], dosya_retleri: list[dict], gecersiz_yol: list[str],
-                      kilit_geri_alinan: list[str] = (), kalan_geri_alinan: list[str] = (), dil: str = "python") -> str:
+                      kilit_geri_alinan: list[str] = (), kalan_geri_alinan: list[str] = (), dil: str = "python",
+                      beklenti_geri_alinan: list[str] = ()) -> str:
     satirlar = []
-    if kalan_geri_alinan:
-        satirlar.append("Kalan şu testleri gerekçe yazmadan değiştirdin ya da sildin; eski hâllerine döndürüldü: " + ", ".join(kalan_geri_alinan)
+    gerekcesiz = [k for k in kalan_geri_alinan if k not in beklenti_geri_alinan]
+    if gerekcesiz:
+        satirlar.append("Kalan şu testleri gerekçe yazmadan değiştirdin ya da sildin; eski hâllerine döndürüldü: " + ", ".join(gerekcesiz)
                         + ". Testin kendisi yanlışsa düzeltip fixed_tests'e nedenini yaz; kod belgeden sapıyorsa suspected_bugs ile işaretle.")
+    if beklenti_geri_alinan:
+        satirlar.append("Şu testler beklenti uyuşmazlığıyla kalmıştı (kod testin beklediğinden farklı davrandı); beklentiyi değiştiremezsin, "
+                        "eski hâllerine döndürüldü: " + ", ".join(beklenti_geri_alinan)
+                        + ". Kod belgeden sapıyorsa suspected_bugs ile işaretle; belgeye göre de yanlışsa testi değiştirmeden bırak.")
     if kilit_geri_alinan:
         satirlar.append("Olası Hata olarak işaretli şu testleri değiştirdin; eski (kalan) hâllerine döndürüldü: " + ", ".join(kilit_geri_alinan)
                         + ". İşaret yanlışsa (testin kendisi hatalıysa) retracted_bugs ile gerekçesini yazarak geri çek.")
@@ -593,7 +618,8 @@ def yaz(b: Baglam, durum: Durum) -> Durum:
             sorunlar = durum.get("yazim_sorunlari") or {}
             reddedilen_metni = _reddedilen_metni(durum.get("reddedilenler") or [], sorunlar.get("dosya_retleri", []),
                                                  sorunlar.get("gecersiz_yol", []), sorunlar.get("kilit_geri_alinan", []),
-                                                 sorunlar.get("kalan_geri_alinan", []), b.dil)
+                                                 sorunlar.get("kalan_geri_alinan", []), b.dil,
+                                                 beklenti_geri_alinan=sorunlar.get("beklenti_geri_alinan", []))
             geri_bildirim = "\n".join(x for x in (dogrulama.get("geri_bildirim"), reddedilen_metni) if x)
             mesaj = istemler.yazici_mesaji(
                 tur=tur, en_fazla_tur=b.en_fazla_tur, profil=istemler.profil_metni(b.secim, b.harita),
@@ -602,7 +628,7 @@ def yaz(b: Baglam, durum: Durum) -> Durum:
             )
             konusma = b.istemci.konusma(AJAN_YAZICI, istemler.yazici_sistemi(b.harita, kaynak_araci=bool(eksik)), araclar, tur=tur)
             yanit = konusma.gonder(mesaj, zorunlu=[] if eksik else ["write_tests"])
-        kalanlar = set((durum.get("dogrulama") or {}).get("cozulmemis", {}))
+        kalanlar = dict((durum.get("dogrulama") or {}).get("cozulmemis", {}))
         sonuc, hizli = _yazici_konusmasi(b, konusma, yanit, dosyalar, olasi_hatalar, tur, hizli, kalanlar)
     except LLMHatasi as hata:
         # Kota, tavan ya da model hatası: o ana kadarki testlerle rapora geç
@@ -625,6 +651,8 @@ def yaz(b: Baglam, durum: Durum) -> Durum:
         ek.append(f"{len(sonuc['geri_cekilen'])} Olası Hata işareti gerekçesiyle geri çekildi.")
     if sonuc["kalan_geri_alinan"]:
         ek.append(f"Gerekçesiz değiştirilen {len(sonuc['kalan_geri_alinan'])} kalan test eski hâline döndürüldü.")
+    if sonuc["beklenti_geri_alinan"]:
+        ek.append(f"Beklentisi koda uydurulan {len(sonuc['beklenti_geri_alinan'])} kalan test eski hâline döndürüldü.")
     if sonuc["duzeltilen"]:
         ek.append(f"{len(sonuc['duzeltilen'])} kalan test gerekçesiyle düzeltildi.")
     if not sonuc["yazildi"]:
@@ -644,7 +672,7 @@ def yaz(b: Baglam, durum: Durum) -> Durum:
         "reddedilenler": ((durum.get("reddedilenler") or []) if duzeltme else []) + reddedilen,
         "yazim_sorunlari": {
             alan: (((durum.get("yazim_sorunlari") or {}).get(alan, []) if duzeltme else []) + sonuc[alan])
-            for alan in ("dosya_retleri", "gecersiz_yol", "kilit_geri_alinan", "kalan_geri_alinan")
+            for alan in ("dosya_retleri", "gecersiz_yol", "kilit_geri_alinan", "kalan_geri_alinan", "beklenti_geri_alinan")
         },
         "geri_cekilenler": (durum.get("geri_cekilenler") or []) + sonuc["geri_cekilen"],
         "duzeltilenler": (durum.get("duzeltilenler") or []) + sonuc["duzeltilen"],

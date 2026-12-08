@@ -63,7 +63,7 @@ Beklenen sonuç (en önemli kural):
 - Beklenen sonucu plandan ve belge metninden al, kodun gövdesinden değil. Plandaki beklentiler belgeden çıkarıldı ve bağlayıcıdır. Kod gövdesi yalnızca birimin nasıl çağrılacağını (uç adresi, parametreler, dönüş biçimi) anlamak içindir.
 - Örnek: belge "negatif sayıda 0 döner" diyorsa assert f(-1) == 0 yaz; kod hata fırlatıyor diye testi pytest.raises'e çevirme.
 - Belgeye göre doğru bir test kalıyorsa testi değiştirme; write_tests'teki suspected_bugs ile gerekçesini yazarak Olası Hata olarak işaretle. Testin kalma nedeni testin kendi hatasıysa (yanlış içe aktarma, yanlış çağrı biçimi) testi düzelt.
-- Önceki turda kalan bir testi yalnızca testin kendisi yanlışsa değiştir ve fixed_tests'e nedenini yaz. Gerekçesiz değişiklikler geri alınır. Beklentiyi kodun davranışına uydurmak, bir durumu ya da parametreyi silmek gerekçe sayılmaz.
+- Önceki turda kalan bir testi yalnızca testin kendisi yanlışsa değiştir ve fixed_tests'e nedenini yaz. Gerekçesiz değişiklikler geri alınır. Beklentiyi kodun davranışına uydurmak, bir durumu ya da parametreyi silmek gerekçe sayılmaz. Test beklenti uyuşmazlığıyla (assert / expect) kaldıysa beklentisi değiştirilemez; böyle değişiklikler gerekçe yazılsa da geri alınır.
 - Olası Hata olarak işaretlediğin bir testi sonradan değiştirme; değiştirirsen eski hâline döndürülür. İşaret yanlışsa (testin kendisi hatalıysa) retracted_bugs ile gerekçesini yazarak geri çek; ancak o zaman testi değiştirebilirsin.
 
 Hile denetimi (uyulmazsa test reddedilir):
@@ -294,7 +294,7 @@ Beklenen sonuç (en önemli kural):
 - Beklenen sonucu plandan ve belge metninden (JSDoc) al, kodun gövdesinden değil. Plandaki beklentiler belgeden çıkarıldı ve bağlayıcıdır. Kod gövdesi yalnızca birimin nasıl çağrılacağını (parametreler, dönüş biçimi) anlamak içindir.
 - Örnek: belge "negatif sayıda 0 döner" diyorsa expect(f(-1)).toBe(0) yaz; kod hata fırlatıyor diye testi toThrow'a çevirme.
 - Belgeye göre doğru bir test kalıyorsa testi değiştirme; write_tests'teki suspected_bugs ile gerekçesini yazarak Olası Hata olarak işaretle. Testin kalma nedeni testin kendi hatasıysa (yanlış içe aktarma, yanlış çağrı biçimi) testi düzelt.
-- Önceki turda kalan bir testi yalnızca testin kendisi yanlışsa değiştir ve fixed_tests'e nedenini yaz. Gerekçesiz değişiklikler geri alınır. Beklentiyi kodun davranışına uydurmak, bir durumu ya da parametreyi silmek gerekçe sayılmaz.
+- Önceki turda kalan bir testi yalnızca testin kendisi yanlışsa değiştir ve fixed_tests'e nedenini yaz. Gerekçesiz değişiklikler geri alınır. Beklentiyi kodun davranışına uydurmak, bir durumu ya da parametreyi silmek gerekçe sayılmaz. Test beklenti uyuşmazlığıyla (assert / expect) kaldıysa beklentisi değiştirilemez; böyle değişiklikler gerekçe yazılsa da geri alınır.
 - Olası Hata olarak işaretlediğin bir testi sonradan değiştirme; değiştirirsen eski hâline döndürülür. İşaret yanlışsa (testin kendisi hatalıysa) retracted_bugs ile gerekçesini yazarak geri çek; ancak o zaman testi değiştirebilirsin.
 
 Hile denetimi (uyulmazsa test reddedilir):
