@@ -1,0 +1,12 @@
+<!-- Kapsayıcının içinde çalışan betik (sandbox/python/calistir.py ve sandbox/js/calistir.js'in karşılığı).
+     İmaj kurulurken derlenir: /opt/codeguard/calistirici/Calistirici.dll. Dış paket kullanmaz. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+</Project>

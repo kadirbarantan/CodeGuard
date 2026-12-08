@@ -1,0 +1,8 @@
+<!-- Güvenlik testlerinin bağlandığı en küçük proje (sandbox'ın bir C# projesini derleyip ölçebildiğini de gösterir). -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+</Project>

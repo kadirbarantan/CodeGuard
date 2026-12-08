@@ -1,0 +1,41 @@
+<!--
+  Ajanın xUnit testlerinin derlendiği test projesi (şablon). Test araçlarının sürümleri burada sabittir.
+
+  İmaj kurulurken bu proje bir kez "restore" edilir: paketler /opt/codeguard/paketler'e iner. Sandbox'ta
+  ağ kapalıyken o klasör yedek paket klasörü (fallback) olarak okunur; test araçları bir daha indirilmez.
+
+  Her derlemede calistirici bu dosyayı /calisma/testler'e kopyalar, yanına codeguard.props yazar:
+  kullanıcının projelerine ProjectReference'lar ve derlenemeyen (dışarıda bırakılan) test dosyaları.
+  Testler /testler'den (salt okunur) derlenir; çıktı /derleme'ye (her turda boş bir hacim) yazılır.
+-->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>CodeGuard.Testler</AssemblyName>
+    <RootNamespace>CodeGuard.Testler</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <OutDir>/derleme/</OutDir>
+    <RestoreAdditionalProjectFallbackFolders>/opt/codeguard/paketler</RestoreAdditionalProjectFallbackFolders>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <NoWarn>$(NoWarn);CS1591;NU1603;NU1608;NU1701;xUnit1013;xUnit2013</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
+    <PackageReference Include="coverlet.collector" Version="10.1.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <Import Project="codeguard.props" Condition="Exists('codeguard.props')" />
+</Project>

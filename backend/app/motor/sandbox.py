@@ -1,28 +1,32 @@
 """Sandbox çalıştırıcısı: Doğrulayıcı'nın testleri çalıştırdığı yer (K5, K6, K9; belge 18 adım 7).
 
 Kullanıcının kodu bu makinede hiç çalışmaz. Her çalıştırmada seçilen dilin imajından (`codeguard-sandbox-python`,
-`codeguard-sandbox-js`) geçici bir kapsayıcı açılır, iş bitince silinir. İmajların içindeki betikler:
-sandbox/python/calistir.py ve sandbox/js/calistir.js. Dile özgü olanlar (imaj, bağımlılık dosyası, paket
-önbelleği, bağlama düzeni) `DILLER`'dedir; kurallar ve çıktı sözleşmesi her dilde aynıdır.
+`codeguard-sandbox-js`, `codeguard-sandbox-csharp`) geçici bir kapsayıcı açılır, iş bitince silinir. İmajların
+içindeki betikler: sandbox/python/calistir.py, sandbox/js/calistir.js ve sandbox/csharp/calistirici. Dile özgü
+olanlar (imaj, bağımlılık dosyası, paket önbelleği, bağlama düzeni) `DILLER`'dedir; kurallar ve çıktı sözleşmesi
+her dilde aynıdır.
 
 İki aşama:
 1. Kurulum (projenin bağımlılıkları için bir kez): paketler bir Docker hacmine kurulur. Ağ yalnızca bu
    aşamada açıktır; paketlerin kendi kurulum kodu çalışmaz (Python: yalnızca hazır paket/wheel; JS: npm
-   --ignore-scripts).
+   --ignore-scripts; C#: csproj yalnızca okunur, paketler sade bir projeyle indirilir).
 2. Test (her tur): ağ kapalı; CPU, bellek, süreç sayısı ve süre sınırlı; kök dosya sistemi, kaynak kod
    ve testler salt okunur; root olmayan kullanıcı; Linux yetkileri (capabilities) kapalı.
+   C#'ta test aşaması iki kapsayıcıdır: önce derleme (kullanıcının projesinin kopyası ve testler derlenir), sonra
+   test. Test kapsayıcısı yalnızca o turun derleme çıktısını görür (`_csharp_test`).
 
 Sonuç: Standardizasyon Katmanı'nın (app/analiz/standart.py) ürettiği kısa özet ve ham dosyaların yeri.
 Birim ajanının Doğrulayıcısı (Faz 4, app/motor/birim) `Oturum` ile kurulumu bir kez yapar, testleri her turda çalıştırır.
 """
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import tempfile
 import time
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import docker
@@ -44,8 +48,9 @@ class Dil:
     imaj: str
     klasor: str  # imajın tarifi (backend klasörüne göre)
     bagimlilik_dosyalari: tuple[str, ...]  # biri varsa kurulum aşaması çalışır
-    onbellek_hacmi: str
-    onbellek_yolu: str  # kapsayıcıda paket yöneticisinin önbellek klasörü
+    onbellek_hacmi: str | None  # None: paylaşılan önbellek yok
+    onbellek_yolu: str | None  # kapsayıcıda paket yöneticisinin önbellek klasörü
+    her_zaman_kurulum: bool = False  # bağımlılık dosyası olmasa da kurulum aşaması çalışır
 
 
 DILLER = {
@@ -54,6 +59,10 @@ DILLER = {
     # JS/TS: testler projenin içindeymiş gibi bağlanır (/proje/tests), node_modules /proje/node_modules'tadır
     "js": Dil("js", "codeguard-sandbox-js:2", "sandbox/js", ("package.json",),
               "codeguard-npm-onbellek", "/home/sandbox/.npm"),
+    # C#: kurulum projeyi hacme kopyalar ve NuGet paketlerini indirir; her çalıştırmada gerekir. Paylaşılan paket
+    # önbelleği yok: kurulumda kullanıcının MSBuild kodu çalışmasa da başka bir çalıştırmanın paketlerine
+    # dokunabilecek bir yol bırakılmasın (test araçları imajın içinde, ağsız okunur).
+    "csharp": Dil("csharp", "codeguard-sandbox-csharp:1", "sandbox/csharp", (), None, None, her_zaman_kurulum=True),
 }
 IMAJ = DILLER["python"].imaj  # eski adlar (Python)
 IMAJ_KLASORU = DILLER["python"].klasor
@@ -70,6 +79,8 @@ class Sinirlar:
     bellek: str = "512m"
     cpu: float = 1.0
     surec_sayisi: int = 256
+    derleme_sure_sn: int = 180  # derlenen diller (C#): derleme aşaması (testlerden önce, her tur)
+    derleme_bellek: str = "1g"  # derleyici (MSBuild + Roslyn) test aşamasından fazla bellek ister
 
 
 class SandboxHatasi(Exception):
@@ -183,6 +194,8 @@ def _kapsayici_calistir(istemci, imaj, kip, *, mounts, ag, sure_sn, sinirlar, or
 
 
 def bagimlilik_dosyasi_var(kaynak: Path, dil: str = "python") -> bool:
+    if dil_ayari(dil).her_zaman_kurulum:
+        return True
     return any((Path(kaynak) / ad).is_file() for ad in dil_ayari(dil).bagimlilik_dosyalari)
 
 
@@ -214,6 +227,17 @@ def _proje_gorunumu(kaynak: Path) -> Path:
     return hedef
 
 
+def _json_oku(yol: Path) -> dict | None:
+    """Kapsayıcının yazdığı küçük JSON dosyası (derleme.json); güvenilir sayılmaz, bozuksa None."""
+    try:
+        if yol.is_file() and yol.stat().st_size < 1024 * 1024:
+            veri = json.loads(yol.read_text(encoding="utf-8"))
+            return veri if isinstance(veri, dict) else None
+    except (OSError, ValueError):
+        pass
+    return None
+
+
 def _cikti_klasoru(cikti: Path | str | None) -> Path:
     # resolve(): Windows'taki kısa yol adlarını (KADIRB~1 gibi) Docker'ın tanıdığı uzun yola çevirir
     klasor = Path(cikti or tempfile.mkdtemp(prefix="codeguard-sandbox-")).resolve()
@@ -230,7 +254,7 @@ class Oturum:
             sonuc = oturum.test(test_klasoru)  # test aşaması (her tur)
 
     Bağımlılıklar çalıştırmaya özel bir Docker hacmindedir; oturum kapanınca hacim silinir.
-    dil: "python" (varsayılan) ya da "js" (JS/TS). İmaj verilmezse dilin imajı kullanılır.
+    dil: "python" (varsayılan), "js" (JS/TS) ya da "csharp". İmaj verilmezse dilin imajı kullanılır.
     """
 
     def __init__(self, kaynak: Path | str, *, sinirlar: Sinirlar | None = None, imaj: str | None = None,
@@ -253,13 +277,16 @@ class Oturum:
         if self.kurulum is not None:
             return self.kurulum
         if bagimlilik_dosyasi_var(self.kaynak, self.dil.ad):
+            mounts = [_bagla(self.kaynak, "/kaynak")]
+            if self.dil.ad == "csharp":
+                mounts.append(_hacim(self.hacim, "/calisma"))  # projenin kopyası ve paketleri
+            else:
+                mounts.append(_hacim(self.hacim, "/bagimliliklar"))
+            if self.dil.onbellek_hacmi:
+                mounts.append(_hacim(self.dil.onbellek_hacmi, self.dil.onbellek_yolu))
             kurulum = _kapsayici_calistir(
                 self.istemci, self.imaj, "kurulum",
-                mounts=[
-                    _bagla(self.kaynak, "/kaynak"),
-                    _hacim(self.hacim, "/bagimliliklar"),
-                    _hacim(self.dil.onbellek_hacmi, self.dil.onbellek_yolu),
-                ],
+                mounts=mounts,
                 ag=self.kurulum_agi,
                 sure_sn=self.sinirlar.kurulum_sure_sn,
                 sinirlar=self.sinirlar,
@@ -273,8 +300,10 @@ class Oturum:
     def test(self, testler: Path | str, cikti: Path | str | None = None) -> dict:
         """Test aşaması (bir kez): ağ kapalı, her şey salt okunur, yalnızca /cikti ve /tmp yazılabilir.
 
-        Dönen: {"durum", "cikti_klasoru", "test", "ozet"}. "durum": tamam | kurulum_hatasi | zaman_asimi |
-        bellek_asimi | calisma_hatasi. "tamam", testlerin çalıştığı anlamına gelir; geçip kalmaları "ozet.testler"dedir.
+        Dönen: {"durum", "cikti_klasoru", "test", "ozet"}. "durum": tamam | kurulum_hatasi | derleme_hatasi |
+        zaman_asimi | bellek_asimi | calisma_hatasi. "tamam", testlerin çalıştığı anlamına gelir; geçip kalmaları
+        "ozet.testler"dedir. derleme_hatasi (C#): kullanıcının kodu derlenmedi; ayrıntı sonuc["derleme"]'dedir.
+        Derlenmeyen test dosyaları derleme hatası sayılmaz, "toplama" hatası olarak ozet.testler'de görünür.
         """
         testler = Path(testler).resolve()
         if not testler.is_dir():
@@ -289,6 +318,8 @@ class Oturum:
             "CODEGUARD_TEST_SURE_SN": str(self.sinirlar.test_basina_sn),
             "HOME": "/tmp",  # bazı kütüphaneler ev klasörüne yazmak ister; kök salt okunur
         }
+        if self.dil.ad == "csharp":
+            return self._csharp_test(testler, cikti, sonuc, ortam)
         if self.dil.ad == "js":
             if self._gorunum is None:
                 self._gorunum = _proje_gorunumu(self.kaynak)
@@ -327,11 +358,80 @@ class Oturum:
             sonuc["durum"] = "tamam"
         return sonuc
 
-    def kapat(self) -> None:
+    def _csharp_test(self, testler: Path, cikti: Path, sonuc: dict, ortam: dict) -> dict:
+        """C#: derleme kapsayıcısı, sonra test kapsayıcısı; ikisinde de ağ kapalı.
+
+        Derleme kurulumdaki hacimde (/calisma: projenin kopyası, paketler, ara dosyalar) yapılır; testlerin çıktısı
+        her turda boş açılan ikinci bir hacme (/derleme) yazılır. Test kapsayıcısında /calisma salt okunurdur
+        (coverlet kaynak dosyalarını görmeden ölçmez): testler kullanıcının kodunu ya da sonraki turların
+        derlemesini değiştiremez (K6). coverlet ölçüm için dll'leri yerinde değiştirdiğinden /derleme yazılabilir.
+        """
+        derleme_hacmi = self._derleme_hacmi()
+        self._hacim_sil(derleme_hacmi)  # her tur temiz: önceki turun (testlerin dokunabildiği) çıktısı kullanılmaz
+        derleme = _kapsayici_calistir(
+            self.istemci, self.imaj, "derleme",
+            mounts=[
+                _hacim(self.hacim, "/calisma"),
+                _hacim(derleme_hacmi, "/derleme"),
+                _bagla(testler, "/testler"),
+                _bagla(cikti, "/cikti", salt_okunur=False),
+            ],
+            ag="none",
+            sure_sn=self.sinirlar.derleme_sure_sn,
+            sinirlar=replace(self.sinirlar, bellek=self.sinirlar.derleme_bellek),
+            ortam=ortam,
+        )
+        derleme.update(_json_oku(cikti / "derleme.json") or {})
+        sonuc["derleme"] = derleme
+        if derleme["zaman_asimi"] or derleme["bellek_asimi"] or derleme["cikis_kodu"] != 0 or derleme.get("durum") != "tamam":
+            sonuc["test"] = derleme
+            sonuc["ozet"] = ozetle(cikti, kaynak=self.kaynak)
+            if derleme["zaman_asimi"]:
+                sonuc["durum"] = "zaman_asimi"
+            elif derleme["bellek_asimi"]:
+                sonuc["durum"] = "bellek_asimi"
+            elif derleme.get("durum") == "hata":
+                sonuc["durum"] = "derleme_hatasi"
+            else:
+                sonuc["durum"] = "calisma_hatasi"
+            return sonuc
+        test = _kapsayici_calistir(
+            self.istemci, self.imaj, "test",
+            mounts=[
+                _hacim(self.hacim, "/calisma", salt_okunur=True),
+                _hacim(derleme_hacmi, "/derleme"),
+                _bagla(cikti, "/cikti", salt_okunur=False),
+            ],
+            ag="none",
+            sure_sn=self.sinirlar.test_sure_sn,
+            sinirlar=self.sinirlar,
+            ortam=ortam,
+        )
+        sonuc["test"] = test
+        sonuc["ozet"] = ozetle(cikti, kaynak=self.kaynak)
+        if test["zaman_asimi"]:
+            sonuc["durum"] = "zaman_asimi"
+        elif test["bellek_asimi"]:
+            sonuc["durum"] = "bellek_asimi"
+        elif test["cikis_kodu"] != 0 or sonuc["ozet"]["testler"] is None:
+            sonuc["durum"] = "calisma_hatasi"
+        else:
+            sonuc["durum"] = "tamam"
+        return sonuc
+
+    def _derleme_hacmi(self) -> str:
+        return f"{self.hacim}-derleme"
+
+    def _hacim_sil(self, ad: str) -> None:
         try:
-            self.istemci.volumes.get(self.hacim).remove(force=True)
+            self.istemci.volumes.get(ad).remove(force=True)
         except (NotFound, DockerException):
             pass
+
+    def kapat(self) -> None:
+        self._hacim_sil(self.hacim)
+        if self.dil.ad == "csharp":
+            self._hacim_sil(self._derleme_hacmi())
         if self._gorunum is not None:
             shutil.rmtree(self._gorunum, ignore_errors=True)
             self._gorunum = None
@@ -358,7 +458,7 @@ def calistir(
     kaynak    kullanıcının kodu (ör. YUKLEME_KLASORU/<run_id>/kaynak)
     testler   çalıştırılacak testlerin klasörü
     cikti     ham sonuç dosyalarının yazılacağı klasör; verilmezse geçici bir klasör
-    dil       "python" ya da "js"
+    dil       "python", "js" ya da "csharp"
 
     Dönen "durum": tamam | kurulum_hatasi | zaman_asimi | bellek_asimi | calisma_hatasi.
     Ajan her turda yeniden kurulum yapmamak için `Oturum`'u kullanır.

@@ -79,6 +79,15 @@ python araclar/sandbox_dene.py ornekler/otopark ornekler/otopark-referans-testle
 
 Güvenlik testlerinin 8'i de geçmelidir. otopark'ta 56 testten bilinen 5 hata yüzünden 5'i kalır.
 
+C# imajı (.NET 10 SDK, xUnit, coverlet; ~1,5 GB):
+
+```bash
+docker build -t codeguard-sandbox-csharp:1 sandbox/csharp      # imajı kur (bir kez)
+python araclar/sandbox_dene.py sandbox/csharp/guvenlik-testleri/proje sandbox/csharp/guvenlik-testleri/testler --dil csharp
+```
+
+Güvenlik testlerinin 9'u da geçmeli, kapsama %100 olmalı.
+
 ## Arayüz testi: sandbox ve UI ajanları (Faz 5, belge 33 ve 36)
 Keşif ve Arayüz (E2E) testleri ayrı bir imajda çalışır: Python + Playwright + Chromium (~1 GB, D diskindeki Docker verisine).
 ```
