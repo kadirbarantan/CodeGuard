@@ -10,7 +10,8 @@ Seçeneksiz: özet ve birim listesi (risk, dal, hata yolu).
 --ajan:  Planlayıcı ajanın göreceği kısa metin ve kaynak koda göre boyut karşılaştırması.
 --birim: bir birimin kaynağı (ajanın get_source aracı).
 --json:  haritanın tamamı.
---dil:   python (varsayılan) ya da js (JavaScript/TypeScript); verilmezse proje kökünde package.json varsa js.
+--dil:   python (varsayılan), js (JavaScript/TypeScript) ya da csharp; verilmezse proje kökünde package.json varsa js,
+         .csproj / .sln varsa csharp.
 """
 import argparse
 import json
@@ -65,9 +66,11 @@ def main() -> int:
     ayristirici.add_argument("--json", action="store_true", help="haritanın tamamını JSON olarak yaz")
     ayristirici.add_argument("--ajan", action="store_true", help="Planlayıcı ajanın göreceği metni yaz")
     ayristirici.add_argument("--birim", help="bu birimin kaynağını yaz (ör. app/posts.py::create_post)")
-    ayristirici.add_argument("--dil", choices=["python", "js"], help="projenin dili (verilmezse package.json varsa js)")
+    ayristirici.add_argument("--dil", choices=["python", "js", "csharp"], help="projenin dili (verilmezse package.json → js, .csproj/.sln → csharp)")
     secenek = ayristirici.parse_args()
-    dil = secenek.dil or ("js" if (Path(secenek.kaynak) / "package.json").is_file() else "python")
+    kok = Path(secenek.kaynak)
+    dil = secenek.dil or ("js" if (kok / "package.json").is_file()
+                          else "csharp" if any(kok.glob("*.csproj")) or any(kok.glob("*.sln")) else "python")
 
     try:
         harita = harita_cikar(secenek.kaynak, dil)
