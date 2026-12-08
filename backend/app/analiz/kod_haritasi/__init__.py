@@ -9,7 +9,8 @@ Nerede kullanılır (K4, K9):
 - Doğrula: sandbox'ın bulduğu kapsanmayan satırlar haritadaki birim ve dallara bağlanır (geri_bildirim.py).
 - Kod Yorumu sekmesi: birim, dal, hata yolu ve risk bilgisinin deterministik kısmı buradan gelir (K21).
 
-Okunan diller: Python (python.py), JavaScript/TypeScript (javascript.py) ve C# (csharp.py); hepsi aynı çıktı biçimini üretir.
+Okunan diller: Python (python.py), JavaScript/TypeScript (javascript.py), C# (csharp.py) ve PHP (php.py); hepsi aynı
+çıktı biçimini üretir.
 Birim kimliği her dilde `göreli/yol::TamAd` (belge 29). Seçilen dilin dışındaki dosyalar "diger_dil" listesine
 yazılır (K5).
 """
@@ -19,8 +20,9 @@ from pathlib import Path, PurePosixPath
 
 from app.calistirma.yukleme import HARIC
 
-from . import csharp, javascript
+from . import csharp, javascript, php
 from .csharp import CsDosyasi
+from .php import PhpDosyasi
 from .javascript import JsCozucu, JsDosyasi, kaynak_disi_mi
 from .python import STANDART_KUTUPHANE, PythonDosyasi, _Cozucu
 
@@ -36,7 +38,7 @@ DIL_UZANTILARI = {
     ".c": "C", ".h": "C", ".cpp": "C++", ".hpp": "C++", ".rs": "Rust", ".dart": "Dart",
 }
 OKUNAN_DILLER = {"python": ("Python", (".py",)), "js": ("JavaScript/TypeScript", javascript.UZANTILAR),
-                 "csharp": ("C#", csharp.UZANTILAR)}
+                 "csharp": ("C#", csharp.UZANTILAR), "php": ("PHP", php.UZANTILAR)}
 EN_BUYUK_DOSYA = 1024 * 1024  # bundan büyük dosyalar (çoğunlukla üretilmiş kod) okunmaz
 
 # K1: bu modülleri kullanan birimler birim testine uygun sayılmaz (motor ya da grafik arayüz bağımlı)
@@ -92,7 +94,7 @@ def harita_cikar(kok: Path | str, dil: str = "python", hedefler: list[str] | Non
     """Projenin Kod Haritası.
 
     kok       projenin klasörü (ör. YUKLEME_KLASORU/<run_id>/kaynak)
-    dil       seçilen dil: "python", "js" (JavaScript/TypeScript) ya da "csharp"
+    dil       seçilen dil: "python", "js" (JavaScript/TypeScript), "csharp" ya da "php"
     hedefler  yalnızca bu dosyalar test hedefidir (GitHub'dan seçilenler, belge 22). Verilmezse hepsi hedeftir.
               Hedef olmayan dosyalar da okunur (bağımlılıklar için) ama "hedef": false işaretlenir.
     """
@@ -110,7 +112,8 @@ def harita_cikar(kok: Path | str, dil: str = "python", hedefler: list[str] | Non
             continue
         # JS/TS: testler, derleme çıktıları ve ayar dosyaları birim değildir (sandbox'taki kapsama dışıyla aynı)
         # C#: test dosyaları ve üretilmiş kod (*.g.cs, *.Designer.cs) birim değildir
-        if (dil == "js" and (neden := kaynak_disi_mi(yol))) or (dil == "csharp" and (neden := csharp.kaynak_disi_mi(yol))):
+        if ((dil == "js" and (neden := kaynak_disi_mi(yol))) or (dil == "csharp" and (neden := csharp.kaynak_disi_mi(yol)))
+                or (dil == "php" and (neden := php.kaynak_disi_mi(yol)))):
             atlanan.append({"yol": yol, "neden": neden})
             continue
         okunacak.append(yol)
@@ -128,9 +131,11 @@ def harita_cikar(kok: Path | str, dil: str = "python", hedefler: list[str] | Non
         cozucu, okuyucu, standart = JsCozucu(set(okunacak)), JsDosyasi, javascript.STANDART_KUTUPHANE
     elif dil == "csharp":
         cozucu, okuyucu, standart = None, CsDosyasi, csharp.STANDART_KUTUPHANE
+    elif dil == "php":
+        cozucu, okuyucu, standart = None, PhpDosyasi, php.STANDART_KUTUPHANE
     else:
         cozucu, okuyucu, standart = _Cozucu(set(okunacak)), PythonDosyasi, STANDART_KUTUPHANE
-    okunanlar: list[PythonDosyasi | JsDosyasi | CsDosyasi] = []
+    okunanlar: list[PythonDosyasi | JsDosyasi | CsDosyasi | PhpDosyasi] = []
     for yol in okunacak:
         dosya_yolu = kok / yol
         if dosya_yolu.stat().st_size > EN_BUYUK_DOSYA:
@@ -159,7 +164,7 @@ def harita_cikar(kok: Path | str, dil: str = "python", hedefler: list[str] | Non
                     if motor else None
                 )
                 if motor is None and birim.get("erisim") in ("private", "protected"):
-                    # C#: testten doğrudan çağrılamaz; public üyeler üzerinden kapsanır
+                    # C# ve PHP: testten doğrudan çağrılamaz; public üyeler üzerinden kapsanır
                     birim["test_edilebilir"] = False
                     birim["neden"] = f"{birim['erisim']}; testten doğrudan çağrılamaz, public üyeler üzerinden dolaylı test edilir."
                 birim["risk"], birim["risk_puani"] = _risk(birim)
@@ -177,7 +182,7 @@ def harita_cikar(kok: Path | str, dil: str = "python", hedefler: list[str] | Non
             "birimler": [b["id"] for b in d.birimler],
             # JS/TS: testlerin erişebildiği adlar ve modül biçimi (Python'da her ad içe aktarılabilir)
             **({"disa_aktarim": d.disa_aktarim} if hasattr(d, "disa_aktarim") else {}),
-            # C#: dosyanın ad alanı (testte using ile açılır)
+            # C# ve PHP: dosyanın ad alanı (testte using / use ile açılır)
             **({"ad_alani": d.ad_alani, "ad_alanlari": d.ad_alanlari} if hasattr(d, "ad_alanlari") else {}),
         })
 
