@@ -1,0 +1,11 @@
+{
+  "proje": "otopark-ucret",
+  "aciklama": "Belge metni (JSDoc) ile kodun gerçek davranışı arasındaki farklar. Ayrıntı: README.md.",
+  "hatalar": [
+    {"no": 1, "dosya": "src/plaka.js", "satir": 38, "birim": "src/plaka.js::plakaGecerliMi", "ozet": "İl kodu 00 olan plaka geçerli sayılıyor (01–81 olmalı; il >= 0 yerine il >= 1)."},
+    {"no": 2, "dosya": "src/sure.js", "satir": 31, "birim": "src/sure.js::baslayanSaat", "ozet": "Tam saatlerde ve 0 dakikada fazladan bir saat sayılıyor (60 dk → 2, 0 dk → 1; Math.ceil olmalı)."},
+    {"no": 3, "dosya": "src/tarife.js", "satir": 34, "birim": "src/tarife.js::ucretHesapla", "ozet": "Ücretsiz süre 15 dakikayı kapsamıyor; tam 15 dakika kalan araç ücret ödüyor (< yerine <=)."},
+    {"no": 4, "dosya": "src/abonelik.js", "satir": 26, "birim": "src/abonelik.js::abonelikIndirimi", "ozet": "Yıllık abonelikte %70 yerine %30 indirim yapılıyor (100 TL için 30 yerine 70 TL)."},
+    {"no": 5, "dosya": "src/Otopark.js", "satir": 44, "birim": "src/Otopark.js::Otopark.girisYap", "ozet": "İçerideki araç denetimi plakayı normalleştirmeden yapılıyor; farklı yazılmış aynı plaka ikinci kez giriş yapabiliyor."}
+  ]
+}

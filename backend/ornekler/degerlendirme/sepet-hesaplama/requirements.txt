@@ -1,0 +1,1 @@
+# Dış bağımlılık yok; yalnızca Python standart kütüphanesi.

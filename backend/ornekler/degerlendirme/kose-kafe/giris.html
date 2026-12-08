@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Giriş yap · Köşe Kafe</title>
+  <link rel="stylesheet" href="stil.css">
+</head>
+<body>
+  <header>
+    <nav aria-label="Ana menü">
+      <a class="logo" href="index.html">Köşe Kafe</a>
+      <a href="menu.html">Menü</a>
+      <a href="sepet.html">Sepetim</a>
+      <a href="rezervasyon.html">Rezervasyon</a>
+      <a href="giris.html">Giriş yap</a>
+      <a href="uye-ol.html">Üye ol</a>
+    </nav>
+  </header>
+  <main>
+    <h1>Giriş yap</h1>
+    <form id="giris-formu" novalidate>
+      <label>E-posta
+        <input id="giris-eposta" name="eposta" type="email" autocomplete="email">
+      </label>
+      <label>Şifre
+        <input id="giris-sifre" name="sifre" type="password" autocomplete="current-password">
+      </label>
+      <p class="hata" id="giris-hata" role="alert"></p>
+      <button type="submit">Giriş yap</button>
+    </form>
+    <p>Hesabın yok mu? <a href="uye-ol.html">Üye ol</a></p>
+  </main>
+  <script src="ortak.js"></script>
+  <script src="giris.js"></script>
+</body>
+</html>

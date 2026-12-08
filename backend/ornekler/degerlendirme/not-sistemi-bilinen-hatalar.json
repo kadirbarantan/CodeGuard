@@ -1,0 +1,11 @@
+{
+  "proje": "not-sistemi",
+  "aciklama": "Belge metni (XML yorumu) ile kodun gerçek davranışı arasındaki farklar. Ayrıntı: README.md.",
+  "hatalar": [
+    {"no": 1, "dosya": "src/NotSistemi/NotHesaplayici.cs", "satir": 42, "birim": "src/NotSistemi/NotHesaplayici.cs::NotHesaplayici.DonemPuani", "ozet": "Bütünleme finalin yerine geçmiyor; finalle bütünlemenin büyüğü alınıyor (60, 75, büt 40 → 48 yerine 69)."},
+    {"no": 2, "dosya": "src/NotSistemi/NotHesaplayici.cs", "satir": 59, "birim": "src/NotSistemi/NotHesaplayici.cs::NotHesaplayici.HarfNotu", "ozet": "Buçuklu puan her zaman yukarı yuvarlanmıyor; Math.Round varsayılanı (çifte yuvarlama) kullanılıyor (84,5 → BA yerine BB)."},
+    {"no": 3, "dosya": "src/NotSistemi/Ogrenci.cs", "satir": 69, "birim": "src/NotSistemi/Ogrenci.cs::Ogrenci.Agno", "ozet": "Tekrar alınan dersin eski notları da AGNO'ya katılıyor; yalnızca son alınış sayılmalı."},
+    {"no": 4, "dosya": "src/NotSistemi/Ogrenci.cs", "satir": 88, "birim": "src/NotSistemi/Ogrenci.cs::Ogrenci.Sinif", "ozet": "Sınıf düzeyine üst sınır yok; 240 AKTS'de 4 yerine 5 dönüyor."},
+    {"no": 5, "dosya": "src/NotSistemi/Devamsizlik.cs", "satir": 30, "birim": "src/NotSistemi/Devamsizlik.cs::Devamsizlik.Kaldi", "ozet": "Yüzde tam sayı bölmesiyle hesaplanıyor; %30'u kesirli olarak aşan devamsızlık (42 saatte 13 saat, %30,95) kalma saymıyor."}
+  ]
+}

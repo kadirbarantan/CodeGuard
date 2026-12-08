@@ -1,0 +1,12 @@
+{
+  "proje": "kose-kafe",
+  "tur": "arayuz",
+  "aciklama": "Arayüz ajanının değerlendirme sitesi (K7 ölçümü). Ajan dondurulduktan sonra hazırlandı (06.12); ajan istemleri ayarlanırken görülmedi. Hatalar, sayfada yazan davranış (etiket, ipucu, seçenek adı) ile sitenin gerçek davranışı arasındaki farklardır.",
+  "hatalar": [
+    {"no": 1, "sayfa": "/menu.html", "akis": "Menüyü fiyata göre sıralama", "dosya": "menu.js", "satir": 8, "birim": "menu.js::sirali", "ozet": "\"Fiyat (artan)\" sıralaması fiyatları metin olarak sıralıyor: 110 TL'lik Cheesecake 45 TL'lik Espresso'dan önce geliyor."},
+    {"no": 2, "sayfa": "/sepet.html", "akis": "Kupon uygulama", "dosya": "sepet.js", "satir": 10, "birim": "sepet.js::hesapla", "ozet": "İpucu \"KAHVE10 kodu ara toplamdan %10 indirim sağlar\" diyor; indirim her zaman 10 TL (150 TL'de 15 TL yerine 10 TL)."},
+    {"no": 3, "sayfa": "/sepet.html", "akis": "Teslimat ücreti", "dosya": "sepet.js", "satir": 11, "birim": "sepet.js::hesapla", "ozet": "\"200 TL ve üzeri siparişlerde teslimat ücretsiz\" yazıyor; ara toplam tam 200 TL olduğunda 25 TL teslimat ücreti alınıyor."},
+    {"no": 4, "sayfa": "/rezervasyon.html", "akis": "Rezervasyon kişi sayısı", "dosya": "rezervasyon.js", "satir": 18, "birim": "rezervasyon.js::rezDenetle", "ozet": "İpucu \"En az 1, en fazla 8 kişi\" diyor; 9 kişilik rezervasyon kabul ediliyor."},
+    {"no": 5, "sayfa": "/rezervasyon.html", "akis": "Rezervasyon tarihi", "dosya": "rezervasyon.js", "satir": 16, "birim": "rezervasyon.js::rezDenetle", "ozet": "İpucu \"Geçmiş bir tarih seçilemez\" diyor; dünün tarihi kabul ediliyor (daha eski tarihler reddediliyor)."}
+  ]
+}

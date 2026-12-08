@@ -1,0 +1,11 @@
+{
+  "proje": "etkinlik-rezervasyon",
+  "aciklama": "Belge metni (docstring) ile kodun gerçek davranışı arasındaki farklar. Ayrıntı: README.md.",
+  "hatalar": [
+    {"no": 1, "dosya": "app/etkinlikler.py", "satir": 39, "birim": "app/etkinlikler.py::etkinlik_olustur", "ozet": "Ücretsiz etkinlik (fiyat 0) reddediliyor (201 yerine 400)."},
+    {"no": 2, "dosya": "app/kurallar/kapasite.py", "satir": 10, "birim": "app/kurallar/kapasite.py::ayrilan_koltuk", "ozet": "İptal edilen rezervasyonlar da ayrılmış sayılıyor; iptal edilen koltuklar yeniden satışa açılmıyor."},
+    {"no": 3, "dosya": "app/kurallar/kapasite.py", "satir": 26, "birim": "app/kurallar/kapasite.py::yer_var_mi", "ozet": "Kalan koltukların tamamı istenince False dönüyor (< yerine <= olmalı); son koltuk satılamıyor."},
+    {"no": 4, "dosya": "app/kurallar/iade.py", "satir": 30, "birim": "app/kurallar/iade.py::iade_tutari", "ozet": "Yarım iadede tam sayı bölmesi yapılıyor; kuruş kayboluyor (75.50 için 37.75 yerine 37.0)."},
+    {"no": 5, "dosya": "app/rezervasyonlar.py", "satir": 48, "birim": "app/rezervasyonlar.py::rezervasyon_yap", "ozet": "Kişi başı 4 koltuk sınırı önceki rezervasyonları saymıyor; aynı e-posta birkaç istekle sınırı aşabiliyor."}
+  ]
+}
