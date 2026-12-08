@@ -36,7 +36,7 @@ from langgraph.graph import END, START, StateGraph
 
 from app.analiz.kod_haritasi import birim_kaynagi
 from app.motor.birim import istemler
-from app.motor.birim import denetim_js
+from app.motor.birim import denetim_js, denetim_php
 from app.motor.birim.araclar import kaynak_araci, plan_araci, yazma_araci
 from app.motor.birim.denetim import ayni_test_mi, dosyayi_denetle, fonksiyon_kaynagi, fonksiyonu_koy, test_adlari, yol_duzelt
 from app.motor.birim.dogrulayici import Dogrulayici, anahtar, anahtar_coz
@@ -54,7 +54,12 @@ PLAN_TAMAMLAMA_SINIRI = 40  # test edilebilir birim sayısı bunu aşmıyorsa pl
 
 
 class KurulumHatasi(Exception):
-    """Projenin bağımlılıkları kurulamadı (K5: süreç durur, "kurulum hatası" raporlanır)."""
+    """Projenin bağımlılıkları kurulamadı (K5: süreç durur, "kurulum hatası" raporlanır). C#'ta kullanıcının kodu
+    derlenmediğinde de (mesaj farklı): testlerle düzeltilemez."""
+
+    def __init__(self, ayrinti: str = "", mesaj: str = "Projenin bağımlılıkları kurulamadı."):
+        super().__init__(ayrinti)
+        self.mesaj = mesaj
 
 
 class Durum(TypedDict, total=False):
@@ -102,7 +107,7 @@ class Baglam:
 
     @property
     def kosucu(self) -> str:
-        return "Jest" if self.dil == "js" else "pytest"
+        return {"js": "Jest", "csharp": "xUnit", "php": "PHPUnit"}.get(self.dil, "pytest")
 
     def test_edilebilirler(self) -> list[dict]:
         return [b for b in self.harita["birimler"] if b["tur"] != "sinif" and b.get("hedef") and b.get("test_edilebilir")]
@@ -154,6 +159,27 @@ def birim_coz(birimler: dict[str, dict], metin: str) -> dict | None:
         for yol in _modul_yolu(modul):
             if f"{yol}::{ad}" in birimler:
                 return birimler[f"{yol}::{ad}"]
+    # PHP: "Desi::hesapla" / "KargoTakip\\Desi::hesapla" / "src/Desi.php::Desi::hesapla" → Desi.hesapla
+    if "\\" in metin or re.search(r"(?:^|::)[A-Za-z_]\w*::[A-Za-z_]\w*$", metin):
+        on, ayrac, son = metin.rpartition(".php::")
+        govde = (son if ayrac else metin).replace("\\", "/")
+        php_ad = ".".join(p.rsplit("/", 1)[-1] for p in govde.split("::"))
+        if ayrac and (x := birimler.get(f"{on}.php::{php_ad}")):
+            return x
+        adaylar = [x for x in birimler.values() if x["tam_ad"] == php_ad]
+        if len(adaylar) == 1:
+            return adaylar[0]
+    # C#: ad alanıyla yazılmış ("StokTakip.Depo.Dus" → Depo.Dus); öndeki parçalar atılarak aranır.
+    # PHP ad alanlı fonksiyon da noktayla gelebilir ("src/f.php::KargoTakip.teslimTarihi" → teslimTarihi); tek ada
+    # inildiğinde dosya yazılmışsa aday o dosyadan olmalı.
+    dosya = metin.split("::", 1)[0] if "::" in metin else None
+    parcalar = metin.split("::")[-1].split(".")
+    for i in range(1, len(parcalar)):
+        tam = ".".join(parcalar[i:])
+        adaylar = [x for x in birimler.values() if x["tam_ad"] == tam
+                   and (i < len(parcalar) - 1 or (dosya and x["id"] == f"{dosya}::{tam}"))]
+        if len(adaylar) == 1:
+            return adaylar[0]
     if "::" in metin:  # dosya yanlış ama ad tek: yalnızca adla
         ad = metin.split("::", 1)[1]
         adaylar = [x for x in birimler.values() if x["tam_ad"] == ad or x["ad"] == ad]
@@ -200,9 +226,69 @@ def _js_test_bul(metin: str, dosyalar: dict[str, str]) -> str | None:
     return None
 
 
+def _cs_test_bul(metin: str, dosyalar: dict[str, str]) -> str | None:
+    """C# test adını anahtara çevirir. Kabul edilenler: "tests/DepoTests.cs::DepoTests.Dus", "DepoTests.Dus",
+    ad alanlı "StokTakip.Tests.DepoTests.Dus", "DepoTests::Dus", "Dus" (tek eşleşmeyse), Theory parametreleriyle "Dus(adet: 1)"."""
+    metin = re.sub(r"\(.*\)\s*$", "", (metin or "").strip())
+    dosya_parcasi = ""
+    if "::" in metin:
+        on, _, son = metin.rpartition("::")
+        if on.endswith(".cs"):
+            dosya_parcasi, metin = on.replace("\\", "/"), son
+        else:
+            metin = f"{on}.{son}"
+    metin = metin.replace("+", ".").strip(". ")
+    if not metin:
+        return None
+    adlar = [(yol, ad) for yol, icerik in dosyalar.items() if yol.endswith(".cs")
+             and (not dosya_parcasi or posixpath.basename(yol) == posixpath.basename(dosya_parcasi))
+             for ad in test_adlari(icerik, yol)]
+    for yol, ad in adlar:
+        if ad == metin:
+            return anahtar(yol, ad)
+    # Ad alanı önde ya da sınıf zinciri eksik: sondan eşleşen ve tek olan
+    adaylar = [(yol, ad) for yol, ad in adlar if metin.endswith("." + ad) or ad.endswith("." + metin)]
+    if len(adaylar) == 1:
+        return anahtar(*adaylar[0])
+    return None
+
+
+def _php_test_bul(metin: str, dosyalar: dict[str, str]) -> str | None:
+    """PHP test adını anahtara çevirir. Kabul edilenler: "tests/DesiTest.php::DesiTest::testX", "DesiTest::testX",
+    ad alanlı "KargoTakip\\Testler\\DesiTest::testX", "DesiTest.testX", "testX" (tek eşleşmeyse),
+    data provider'lı "testX with data set #1"."""
+    metin = re.sub(r"\s+with data set .*$|\(.*\)\s*$", "", (metin or "").strip())
+    dosya_parcasi = ""
+    if ".php::" in metin:
+        dosya_parcasi, _, metin = metin.partition(".php::")
+        dosya_parcasi += ".php"
+    metin = metin.replace("\\", "/").split("/")[-1].strip()  # ad alanı atılır
+    if "::" not in metin and "." in metin:
+        sinif, _, yontem = metin.rpartition(".")
+        metin = f"{sinif.rsplit('.', 1)[-1]}::{yontem}"
+    adlar = [(yol, ad) for yol, icerik in dosyalar.items() if yol.endswith(".php")
+             and (not dosya_parcasi or posixpath.basename(yol) == posixpath.basename(dosya_parcasi.replace("\\", "/")))
+             for ad in test_adlari(icerik, yol)]
+    for yol, ad in adlar:
+        if ad == metin:
+            return anahtar(yol, ad)
+    # Sınıf yazılmamış ya da yanlış: metot adıyla tek eşleşme
+    sinif, _, yontem = metin.rpartition("::")
+    adaylar = [(yol, ad) for yol, ad in adlar if ad.split("::")[-1] == yontem and (not sinif or ad.split("::")[0] == sinif)]
+    if len(adaylar) != 1:
+        adaylar = [(yol, ad) for yol, ad in adlar if ad.split("::")[-1] == yontem]
+    if len(adaylar) == 1:
+        return anahtar(*adaylar[0])
+    return None
+
+
 def _test_bul(metin: str, dosyalar: dict[str, str]) -> str | None:
     """Ajanın yazdığı test adını anahtara çevirir: "test_x", "TestA::test_x", "tests/test_posts.py::test_x" …
-    JS/TS test dosyalarında _js_test_bul."""
+    JS/TS test dosyalarında _js_test_bul, C#'ta _cs_test_bul."""
+    if any(y.endswith(".cs") for y in dosyalar):
+        return _cs_test_bul(metin, dosyalar)
+    if any(y.endswith(".php") for y in dosyalar):
+        return _php_test_bul(metin, dosyalar)
     if any(not y.endswith(".py") for y in dosyalar):
         return _js_test_bul(metin, dosyalar)
     metin = (metin or "").strip().split("[")[0]
@@ -224,6 +310,25 @@ def _test_bul(metin: str, dosyalar: dict[str, str]) -> str | None:
     return None
 
 
+# Testin kendi hatası (içe aktarma, ad, çağrı biçimi): kalan test fixed_tests gerekçesiyle düzeltilebilir.
+# Bunun dışındaki kalışlar beklenti uyuşmazlığıdır (assert / expect ya da koddan gelen istisna): beklenti koda uydurulamaz.
+_KENDI_HATASI = re.compile(
+    r"^(?:[\w.]+\.)?(?:ImportError|ModuleNotFoundError|NameError|UnboundLocalError|SyntaxError|IndentationError|TypeError"
+    r"|AttributeError|ReferenceError)\b"
+    r"|fixture '[^']*' not found|collection failure|Cannot find module|is not (?:a function|defined|a constructor|iterable)"
+    # C#: derleme hatası; testin kendi kurulumundaki tür / üye hataları
+    r"|\berror CS\d{4}\b|^System\.(?:MissingMethodException|MissingMemberException|TypeLoadException|InvalidCastException)\b"
+    # PHP: tanımsız metot / fonksiyon / sınıf, eksik argüman, sözdizimi
+    r"|^Error: (?:Call to undefined (?:method|function)|Class \"[^\"]*\" not found|Cannot instantiate)"
+    r"|^(?:ArgumentCountError|ParseError)\b")
+
+
+def testin_kendi_hatasi_mi(mesaj: str) -> bool:
+    """Kalan testin mesajı testin kendi hatasını mı gösteriyor? Boş mesajda kilit uygulanmaz (True)."""
+    satirlar = (mesaj or "").strip().splitlines()
+    return not satirlar or bool(_KENDI_HATASI.search(satirlar[0].strip()))
+
+
 def _yazimi_uygula(b: Baglam, yazmalar: list[dict], dosyalar: dict[str, str], olasi_hatalar: dict, tur: int,
                    kalanlar: set[str] = frozenset()) -> dict:
     """write_tests çağrılarını uygular: yol kuralı, sözdizimi, hile denetimi, Olası Hata işaretleri ve kilidi.
@@ -235,11 +340,13 @@ def _yazimi_uygula(b: Baglam, yazmalar: list[dict], dosyalar: dict[str, str], ol
 
     Kalan test kilidi: son turda kalan ve işaretlenmeyen bir test yalnızca fixed_tests'te gerekçesi yazılırsa
     değiştirilebilir (testin kendi hatası). Gerekçesiz değişiklik ya da silme geri alınır; böylece ajan beklentiyi
-    kodun davranışına uyduramaz, senaryoyu ya da parametreyi sessizce silemez.
+    kodun davranışına uyduramaz, senaryoyu ya da parametreyi sessizce silemez. Test beklenti uyuşmazlığıyla kaldıysa
+    (testin_kendi_hatasi_mi değil) gerekçe de yetmez; yalnızca aynı çağrıda aynı dosyada bir Olası Hata işaretlenirse
+    (ör. tablodaki hatalı durum ayrı teste alınıp işaretlenir) değişiklik kabul edilir. kalanlar sözlükse {anahtar: mesaj}.
     """
     sonuc = {"sozdizimi": [], "dosya_retleri": [], "reddedilenler": [], "yazilan": [], "silinen": [], "gecersiz_yol": [],
              "yeni_olasi_hata": [], "notlar": [], "geri_cekilen": [], "kilit_geri_alinan": [], "kalan_geri_alinan": [],
-             "duzeltilen": []}
+             "duzeltilen": [], "beklenti_geri_alinan": [], "bolunen": []}
     onceki = dict(dosyalar)
     # 1) Geri çekilen işaretler (testin kendisi yanlışsa)
     for arg in yazmalar:
@@ -252,7 +359,7 @@ def _yazimi_uygula(b: Baglam, yazmalar: list[dict], dosyalar: dict[str, str], ol
                 sonuc["geri_cekilen"].append({"test": k, "gerekce": str(oge.get("reason") or "").strip()[:600], "tur": tur})
     # 2) Dosyalar
     for arg in yazmalar:
-        for oge in arg.get("files") or []:
+        for oge in _php_siniflari_bol(arg.get("files") or [], b.dil, sonuc["bolunen"]):
             if not isinstance(oge, dict):
                 continue
             ham_yol, icerik = str(oge.get("path", "")), oge.get("content")
@@ -316,8 +423,11 @@ def _yazimi_uygula(b: Baglam, yazmalar: list[dict], dosyalar: dict[str, str], ol
         if ayni_test_mi(fonksiyon_kaynagi(dosyalar[dosya], ad, dosya) if dosya in dosyalar else None, eski, dosya):
             continue
         if k in gerekceler:
-            sonuc["duzeltilen"].append({"test": k, "gerekce": gerekceler[k], "tur": tur})
-            continue
+            mesaj = kalanlar.get(k, "") if isinstance(kalanlar, dict) else ""
+            if testin_kendi_hatasi_mi(mesaj) or any(anahtar_coz(i)[0] == dosya for i in isaretlenecek):
+                sonuc["duzeltilen"].append({"test": k, "gerekce": gerekceler[k], "tur": tur})
+                continue
+            sonuc["beklenti_geri_alinan"].append(k)
         if dosya not in dosyalar:
             dosyalar[dosya] = onceki[dosya]
         else:
@@ -404,7 +514,7 @@ def _yazici_konusmasi(b: Baglam, konusma, yanit: Yanit, dosyalar: dict, olasi_ha
     kaynak_turu = durtme = 0
     toplam = {"sozdizimi": [], "dosya_retleri": [], "reddedilenler": [], "yazilan": [], "silinen": [], "gecersiz_yol": [],
               "yeni_olasi_hata": [], "notlar": [], "geri_cekilen": [], "kilit_geri_alinan": [], "kalan_geri_alinan": [],
-              "duzeltilen": [], "kaynak_istegi": 0, "hizli_sozdizimi": 0, "yazildi": False}
+              "duzeltilen": [], "beklenti_geri_alinan": [], "bolunen": [], "kaynak_istegi": 0, "hizli_sozdizimi": 0, "yazildi": False}
     while True:
         b.kontrol()
         yazmalar = [c for c in yanit.arac_cagrilari if c.ad == "write_tests"]
@@ -413,7 +523,7 @@ def _yazici_konusmasi(b: Baglam, konusma, yanit: Yanit, dosyalar: dict, olasi_ha
         if yazmalar:
             sonuc = _yazimi_uygula(b, [c.argumanlar for c in yazmalar], dosyalar, olasi_hatalar, tur, kalanlar)
             for alan in ("sozdizimi", "dosya_retleri", "reddedilenler", "yazilan", "silinen", "gecersiz_yol", "yeni_olasi_hata",
-                         "notlar", "geri_cekilen", "kilit_geri_alinan", "kalan_geri_alinan", "duzeltilen"):
+                         "notlar", "geri_cekilen", "kilit_geri_alinan", "kalan_geri_alinan", "duzeltilen", "beklenti_geri_alinan", "bolunen"):
                 toplam[alan] += sonuc[alan]
             toplam["yazildi"] = True
             if sonuc["sozdizimi"] and hizli < b.hizli_duzeltme_siniri:
@@ -480,15 +590,39 @@ def _kaynak_birimleri(b: Baglam, durum: Durum) -> list[str]:
 _YOL_KURALI = {
     "python": "yalnızca tests/test_<ad>.py ve tests/conftest.py yazılabilir",
     "js": "yalnızca tests/<ad>.test.js yazılabilir; TypeScript projede tests/<ad>.test.ts",
+    "csharp": "yalnızca tests/<Ad>Tests.cs yazılabilir (ör. Depo.cs → tests/DepoTests.cs)",
+    "php": "yalnızca tests/<Ad>Test.php yazılabilir (ör. src/Desi.php → tests/DesiTest.php; sınıf adı dosya adıyla aynı)",
 }
 
 
+def _php_siniflari_bol(ogeler: list, dil: str, bolunen: list) -> list:
+    """PHP'de tek dosyaya yazılmış birden çok test sınıfını ayrı dosyalara böler (denetim_php.siniflara_bol)."""
+    if dil != "php":
+        return ogeler
+    sonuc = []
+    for oge in ogeler:
+        icerik = oge.get("content") if isinstance(oge, dict) else None
+        parcalar = denetim_php.siniflara_bol(icerik) if isinstance(icerik, str) and icerik.strip() else None
+        if not parcalar:
+            sonuc.append(oge)
+            continue
+        bolunen.append({"path": str(oge.get("path", "")), "dosyalar": list(parcalar)})
+        sonuc += [{"path": y, "content": i} for y, i in parcalar.items()]
+    return sonuc
+
+
 def _reddedilen_metni(reddedilenler: list[dict], dosya_retleri: list[dict], gecersiz_yol: list[str],
-                      kilit_geri_alinan: list[str] = (), kalan_geri_alinan: list[str] = (), dil: str = "python") -> str:
+                      kilit_geri_alinan: list[str] = (), kalan_geri_alinan: list[str] = (), dil: str = "python",
+                      beklenti_geri_alinan: list[str] = ()) -> str:
     satirlar = []
-    if kalan_geri_alinan:
-        satirlar.append("Kalan şu testleri gerekçe yazmadan değiştirdin ya da sildin; eski hâllerine döndürüldü: " + ", ".join(kalan_geri_alinan)
+    gerekcesiz = [k for k in kalan_geri_alinan if k not in beklenti_geri_alinan]
+    if gerekcesiz:
+        satirlar.append("Kalan şu testleri gerekçe yazmadan değiştirdin ya da sildin; eski hâllerine döndürüldü: " + ", ".join(gerekcesiz)
                         + ". Testin kendisi yanlışsa düzeltip fixed_tests'e nedenini yaz; kod belgeden sapıyorsa suspected_bugs ile işaretle.")
+    if beklenti_geri_alinan:
+        satirlar.append("Şu testler beklenti uyuşmazlığıyla kalmıştı (kod testin beklediğinden farklı davrandı); beklentiyi değiştiremezsin, "
+                        "eski hâllerine döndürüldü: " + ", ".join(beklenti_geri_alinan)
+                        + ". Kod belgeden sapıyorsa suspected_bugs ile işaretle; belgeye göre de yanlışsa testi değiştirmeden bırak.")
     if kilit_geri_alinan:
         satirlar.append("Olası Hata olarak işaretli şu testleri değiştirdin; eski (kalan) hâllerine döndürüldü: " + ", ".join(kilit_geri_alinan)
                         + ". İşaret yanlışsa (testin kendisi hatalıysa) retracted_bugs ile gerekçesini yazarak geri çek.")
@@ -512,8 +646,13 @@ def analiz(b: Baglam, durum: Durum) -> Durum:
                                       f"{o['dal']} dal, {o['hata_yolu']} hata yolu.", 1)
     if o["test_edilemeyen"]:
         motorlar = sorted({m for x in b.harita["birimler"] if not x.get("test_edilebilir", True) for m in x.get("dis_moduller", [])})
-        b.olay("Bağımlılık Analizi", "Analiz", f"{', '.join(motorlar)} kullanan {o['test_edilemeyen']} birim ayrıldı; "
-                                               f"{len(b.test_edilebilirler())} birim test edilebilir.", 1)
+        motor_sayisi = sum(1 for x in b.harita["birimler"] if not x.get("test_edilebilir", True) and x.get("dis_moduller"))
+        parcalar = []
+        if motor_sayisi:
+            parcalar.append(f"{', '.join(motorlar)} kullanan {motor_sayisi} birim ayrıldı")
+        if o["test_edilemeyen"] - motor_sayisi > 0:  # C#: private / protected üyeler (dolaylı test edilir)
+            parcalar.append(f"{o['test_edilemeyen'] - motor_sayisi} private/protected üye dolaylı test edilecek")
+        b.olay("Bağımlılık Analizi", "Analiz", "; ".join(parcalar) + f"; {len(b.test_edilebilirler())} birim test edilebilir.", 1)
     kurulum = b.dogrulayici.oturum.kur()
     if kurulum["durum"] == "hata":
         raise KurulumHatasi((kurulum.get("gunluk_sonu") or "")[-1500:])
@@ -593,7 +732,8 @@ def yaz(b: Baglam, durum: Durum) -> Durum:
             sorunlar = durum.get("yazim_sorunlari") or {}
             reddedilen_metni = _reddedilen_metni(durum.get("reddedilenler") or [], sorunlar.get("dosya_retleri", []),
                                                  sorunlar.get("gecersiz_yol", []), sorunlar.get("kilit_geri_alinan", []),
-                                                 sorunlar.get("kalan_geri_alinan", []), b.dil)
+                                                 sorunlar.get("kalan_geri_alinan", []), b.dil,
+                                                 beklenti_geri_alinan=sorunlar.get("beklenti_geri_alinan", []))
             geri_bildirim = "\n".join(x for x in (dogrulama.get("geri_bildirim"), reddedilen_metni) if x)
             mesaj = istemler.yazici_mesaji(
                 tur=tur, en_fazla_tur=b.en_fazla_tur, profil=istemler.profil_metni(b.secim, b.harita),
@@ -602,7 +742,7 @@ def yaz(b: Baglam, durum: Durum) -> Durum:
             )
             konusma = b.istemci.konusma(AJAN_YAZICI, istemler.yazici_sistemi(b.harita, kaynak_araci=bool(eksik)), araclar, tur=tur)
             yanit = konusma.gonder(mesaj, zorunlu=[] if eksik else ["write_tests"])
-        kalanlar = set((durum.get("dogrulama") or {}).get("cozulmemis", {}))
+        kalanlar = dict((durum.get("dogrulama") or {}).get("cozulmemis", {}))
         sonuc, hizli = _yazici_konusmasi(b, konusma, yanit, dosyalar, olasi_hatalar, tur, hizli, kalanlar)
     except LLMHatasi as hata:
         # Kota, tavan ya da model hatası: o ana kadarki testlerle rapora geç
@@ -613,6 +753,9 @@ def yaz(b: Baglam, durum: Durum) -> Durum:
     test_sayisi = sum(len(test_adlari(i, y)) for y, i in dosyalar.items())
     reddedilen = sonuc["reddedilenler"]
     ek = []
+    if sonuc["bolunen"]:
+        bolumler = "; ".join(f"{x['path']} → {len(x['dosyalar'])} dosya" for x in sonuc["bolunen"])
+        ek.append(f"Tek dosyadaki test sınıfları ayrı dosyalara bölündü: {bolumler}.")
     if sonuc["yeni_olasi_hata"]:
         ek.append(f"{len(sonuc['yeni_olasi_hata'])} test Olası Hata olarak işaretlendi.")
     if reddedilen:
@@ -625,6 +768,8 @@ def yaz(b: Baglam, durum: Durum) -> Durum:
         ek.append(f"{len(sonuc['geri_cekilen'])} Olası Hata işareti gerekçesiyle geri çekildi.")
     if sonuc["kalan_geri_alinan"]:
         ek.append(f"Gerekçesiz değiştirilen {len(sonuc['kalan_geri_alinan'])} kalan test eski hâline döndürüldü.")
+    if sonuc["beklenti_geri_alinan"]:
+        ek.append(f"Beklentisi koda uydurulan {len(sonuc['beklenti_geri_alinan'])} kalan test eski hâline döndürüldü.")
     if sonuc["duzeltilen"]:
         ek.append(f"{len(sonuc['duzeltilen'])} kalan test gerekçesiyle düzeltildi.")
     if not sonuc["yazildi"]:
@@ -644,7 +789,7 @@ def yaz(b: Baglam, durum: Durum) -> Durum:
         "reddedilenler": ((durum.get("reddedilenler") or []) if duzeltme else []) + reddedilen,
         "yazim_sorunlari": {
             alan: (((durum.get("yazim_sorunlari") or {}).get(alan, []) if duzeltme else []) + sonuc[alan])
-            for alan in ("dosya_retleri", "gecersiz_yol", "kilit_geri_alinan", "kalan_geri_alinan")
+            for alan in ("dosya_retleri", "gecersiz_yol", "kilit_geri_alinan", "kalan_geri_alinan", "beklenti_geri_alinan")
         },
         "geri_cekilenler": (durum.get("geri_cekilenler") or []) + sonuc["geri_cekilen"],
         "duzeltilenler": (durum.get("duzeltilenler") or []) + sonuc["duzeltilen"],
@@ -664,6 +809,8 @@ def dogrula(b: Baglam, durum: Durum) -> Durum:
     d = b.dogrulayici.tur(tur, dosyalar, olasi_hatalar)
     if d["durum"] == "kurulum_hatasi":
         raise KurulumHatasi("Bağımlılıklar kurulamadı.")
+    if d["durum"] == "derleme_hatasi":
+        raise KurulumHatasi(d.get("derleme_hatasi") or "", mesaj="Projenin kodu derlenmedi; testler çalıştırılamadı.")
     for k in d["olasi_hata_gecen"]:
         olasi_hatalar.pop(k, None)
 

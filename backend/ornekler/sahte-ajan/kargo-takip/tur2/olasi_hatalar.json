@@ -1,0 +1,7 @@
+[
+{"test": "DesiTest::testHesaplaYukariYarimaYuvarlar", "unit": "src/Desi.php::Desi.hesapla", "line": 22, "title": "Desi yukarı yuvarlanmıyor", "reason": "Belge sonucun yukarı doğru en yakın 0,5'e yuvarlandığını söylüyor (2,1 → 2,5); kod round kullandığı için 2 dönüyor."},
+{"test": "tests/UcretTarifesiTest.php::UcretTarifesiTest::testUcretBaslamisDesiSayilir", "unit": "KargoTakip\\UcretTarifesi::ucret", "line": 31, "title": "Başlamış desi sayılmıyor", "reason": "Belge aşan her başlamış desi için 12 TL eklendiğini söylüyor (2,5 desi → 79 TL); kod floor kullandığı için 67 TL dönüyor."},
+{"test": "CodeGuard\\Testler\\TakipNumarasiTest::testGecerliMiKucukHarfOnekiKabulEder", "unit": "TakipNumarasi::gecerliMi", "line": 16, "title": "Küçük harfli önek reddediliyor", "reason": "Belge önekin küçük harfle de yazılabileceğini söylüyor; düzenli ifadede büyük/küçük harf duyarsızlığı yok."},
+{"test": "GonderiTest.testDagitimdaIptalEdilemez", "unit": "src/Gonderi.php::Gonderi::iptal", "line": 50, "title": "Dağıtımdaki gönderi iptal ediliyor", "reason": "Belge yalnızca hazırlanırken ya da yoldayken iptale izin veriyor; kod dagitimda durumunda da iptal ediyor."},
+{"test": "testCumaArtiBirIsGunuPazartesi", "unit": "KargoTakip\\teslimTarihi", "line": 23, "title": "Cumartesi iş günü sayılıyor", "reason": "Belge cumartesi ve pazarın iş günü olmadığını söylüyor (cuma + 1 → pazartesi); koşul <= 6 olduğu için cumartesi dönüyor."}
+]

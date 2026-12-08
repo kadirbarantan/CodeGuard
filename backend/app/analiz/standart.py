@@ -122,7 +122,9 @@ def cobertura_oku(yol: Path) -> dict | None:
         })
     return {
         "satir_yuzde": yuzde(kok.get("line-rate")),
-        "dal_yuzde": yuzde(kok.get("branch-rate")),
+        # Dal ölçülmediyse (PHP: pcov yalnızca satır ölçer) oran yok sayılır; 0 değil
+        "dal_yuzde": None if kok.get("branches-valid") == "0" and not any(
+            s.get("branch") == "true" for s in kok.iter("line")) else yuzde(kok.get("branch-rate")),
         "satir": {"kapsanan": int(kok.get("lines-covered") or 0), "toplam": int(kok.get("lines-valid") or 0)},
         "dal": {"kapsanan": int(kok.get("branches-covered") or 0), "toplam": int(kok.get("branches-valid") or 0)},
         "dosyalar": sorted(dosyalar, key=lambda d: d["yol"] or ""),

@@ -62,7 +62,7 @@ Frontend'in `frontend/src/services/api.js` dosyasındaki her fonksiyonun backend
 
 > **Motor seçimi (29.11.2026):** testi hangi motorun çalıştıracağı `backend/.env`'deki `MOTOR` ile seçilir. Biçimler ikisinde de aynıdır.
 > - `MOTOR=sahte` (varsayılan): adımlar ve rapor sitenin mock verileriyle üretilir (`backend/app/sahte_motor`). Docker ve Gemini gerekmez.
-> - `MOTOR=gercek`: test ajanları (`backend/app/motor/gercek_motor.py`). **Birim testi Python ve JavaScript / TypeScript projelerde** (JS/TS 02.12'den beri; testler Jest ile); diğer seçimler test başlamadan 400 döner (bölüm 2.1). Aynı anda tek test çalışır, sonrakiler sırada bekler.
+> - `MOTOR=gercek`: test ajanları (`backend/app/motor/gercek_motor.py`). **Birim testi Python, JavaScript / TypeScript, C# ve PHP projelerde** (JS/TS 02.12'den beri, testler Jest ile; C# 08.12'den beri, SDK tarzı .NET projeleri, testler xUnit ile; PHP 08.12'den beri, düz sınıflar ve fonksiyonlar, testler PHPUnit ile, yalnızca satır kapsaması: `coverage.dal` `null`); diğer seçimler test başlamadan 400 döner (bölüm 2.1). Aynı anda tek test çalışır, sonrakiler sırada bekler.
 > - **Arayüz testi (30.11.2026):** `tur` içinde `arayuz` varsa (yalnızca Arayüz ya da Birim + Arayüz) seçim `backend/app/motor/arayuz`'a gider. Arayüz testi hazır olana kadar 400 `"Bu seçim henüz desteklenmiyor: … Arayüz testi …"` döner. Birim + Arayüz tek çalıştırmadır: önce birim, sonra arayüz; rapor tek parça (bölüm 2.3).
 
 ### 2.1 `POST /runs`: başlat
@@ -77,7 +77,7 @@ Frontend'in `frontend/src/services/api.js` dosyasındaki her fonksiyonun backend
     "ornek": null
   }
   ```
-  - `ornek: "blog-api"`: dosya yüklemeden sunucudaki örnek projeyle test ("Örnek projeyle dene"). O zaman `dosyalar` gönderilmez, dil örnek projenin dili olur (blog-api: python; `"otopark"`: js, JS birim ajanının geliştirme projesi, site şimdilik göstermiyor).
+  - `ornek: "blog-api"`: dosya yüklemeden sunucudaki örnek projeyle test ("Örnek projeyle dene"). O zaman `dosyalar` gönderilmez, dil örnek projenin dili olur (blog-api: python; `"otopark"`: js, `"stok-takip"`: csharp ve `"kargo-takip"`: php, JS, C# ve PHP birim ajanlarının geliştirme projeleri, site şimdilik göstermiyor).
   - `kaynak`: `kod | url | github`.
   - `tur`: en az bir öğe, `birim | arayuz | kullanilabilirlik | erisilebilirlik` (K22).
   - Kurallar arayüzdekiyle aynı (`config/testStratejileri.js`): şimdilik yalnızca `web` alanı; `url` kaynağında `birim` olmaz, `dil` boştur ve adres http(s) olmalı; `kod` kaynağında `dil` zorunlu; `diger` alanında `digerMetin` zorunlu. Kurala uymayan seçim 400 döner, `detail` kullanıcıya gösterilebilir Türkçe mesajdır.
@@ -90,7 +90,7 @@ Frontend'in `frontend/src/services/api.js` dosyasındaki her fonksiyonun backend
   - **Güvenlik:** `../`, mutlak yol ve sürücü harfi içeren yollar 400 ile reddedilir; zipteki sembolik bağlantılar atlanır; şifreli zip kabul edilmez. Dosyalar yalnızca çalıştırmanın kendi klasörüne (`backend/yuklemeler/<runId>/kaynak`) yazılır.
 - `kaynak = github` için `secim` içinde ek alan: `github: { repo, dal, commit, secilenler: [yol…] }` ve `dosyalar` gönderilmez (bölüm 3). ✅
 - **Gerçek motorda (`MOTOR=gercek`) ek hatalar** (dosyalar kaydedilmeden, test başlamadan):
-  - 400 `"Bu seçim henüz desteklenmiyor: …"`: birim testinde Python ve JS/TS dışında bir dil (C#, PHP), Kullanılabilirlik ya da Erişilebilirlik seçildiyse; Arayüz seçiminde (URL ya da kod) mesajı `app/motor/arayuz` verir. Mesaj neyin kaldırılacağını söyler; frontend `detail`'i "Testi Başlat" butonunun altında gösterir (kullanıcı seçimini değiştirene kadar kalır).
+  - 400 `"Bu seçim henüz desteklenmiyor: …"`: Kullanılabilirlik ya da Erişilebilirlik seçildiyse; Arayüz seçiminde (URL ya da kod) mesajı `app/motor/arayuz` verir. Mesaj neyin kaldırılacağını söyler; frontend `detail`'i "Testi Başlat" butonunun altında gösterir (kullanıcı seçimini değiştirene kadar kalır).
   - 503: sunucu kurulumu eksikse (Docker Desktop kapalı, sandbox imajı yok, `GEMINI_API_KEY` boş; `AJAN_LLM=sahte` iken örnek proje dışında bir proje). Docker denetimi en fazla 20 sn sürer; Docker yanıt vermezse (uyanıyor ya da takılmış) 503 "Docker 20 saniyede yanıt vermedi…" döner, istek sitenin 30 sn'lik sınırına düşmez.
 
 ### 2.2 `WS /runs/{runId}/olaylar`: canlı akış

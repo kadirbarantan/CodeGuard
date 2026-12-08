@@ -1,0 +1,16 @@
+{
+    "name": "codeguard/kargo-takip",
+    "description": "PHP birim ajanının geliştirme (ayarlama) projesi; değerlendirmede kullanılmaz. Bilinen hatalar: ../README.md",
+    "type": "library",
+    "require": {
+        "php": ">=8.2"
+    },
+    "autoload": {
+        "psr-4": {
+            "KargoTakip\\": "src/"
+        },
+        "files": [
+            "src/fonksiyonlar.php"
+        ]
+    }
+}

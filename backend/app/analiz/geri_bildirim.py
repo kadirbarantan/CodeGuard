@@ -298,7 +298,7 @@ def kapsama_geri_bildirimi(harita: dict, ozet: dict) -> dict:
     if not kapsama:
         return sonuc
     sonuc["kapsama"] = {"satir_yuzde": kapsama["satir_yuzde"], "dal_yuzde": kapsama["dal_yuzde"]}
-    js = harita.get("dil") == "js"
+    js = harita.get("dil") in ("js", "csharp", "php")  # koşul yazılışı süslü parantezli dillerde aynı: if (x > 0)
 
     birimler_dosyada: dict[str, list[dict]] = {}
     for birim in harita["birimler"]:
@@ -354,7 +354,8 @@ def geri_bildirim_metni(gb: dict, belgeler: bool = False) -> str:
             satirlar.append(f"- {kalan['durum'].upper()} {kalan['ad']}: {kalan['mesaj'].splitlines()[0] if kalan['mesaj'] else ''}")
     k = gb.get("kapsama")
     if k:
-        satirlar.append(f"Kapsama: satır %{k['satir_yuzde']}, dal %{k['dal_yuzde']}.")
+        dal = f", dal %{k['dal_yuzde']}" if k.get("dal_yuzde") is not None else ""
+        satirlar.append(f"Kapsama: satır %{k['satir_yuzde']}{dal}.")
     if gb.get("eksikler") or gb.get("harita_disi"):
         satirlar.append("Test edilmeyen yerler:")
         for e in gb["eksikler"]:

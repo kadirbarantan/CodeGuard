@@ -42,7 +42,7 @@ ORNEKLER = BACKEND / "ornekler"
 SAHTE_SENARYOLAR = ORNEKLER / "sahte-ajan"
 
 DIL_ADLARI = {"csharp": "C#", "js": "JavaScript / TypeScript", "php": "PHP", "python": "Python"}
-BIRIM_DILLERI = ("python", "js")  # gerçek motorun birim testi yapabildiği diller (sandbox imajı olanlar)
+BIRIM_DILLERI = ("python", "js", "csharp", "php")  # gerçek motorun birim testi yapabildiği diller (sandbox imajı olanlar)
 TUR_ADLARI = {"birim": "Birim", "arayuz": "Arayüz", "kullanilabilirlik": "Kullanılabilirlik", "erisilebilirlik": "Erişilebilirlik"}
 DESTEKLENMIYOR = "Bu seçim henüz desteklenmiyor"
 # Docker denetiminin en uzun süresi: POST /runs sitenin 30 sn'lik bekleme sınırından önce yanıt versin
@@ -65,7 +65,7 @@ def desteklenmiyor(secim) -> str | None:
               "deneyebilirsin." if kod_turleri else "")
         return f"{DESTEKLENMIYOR}: {' ve '.join(digerleri)} testi gerçek motora sonraki adımlarda eklenecek.{ek}"
     if "birim" in secim.tur and secim.dil not in BIRIM_DILLERI:
-        return (f"{DESTEKLENMIYOR}: gerçek test motoru birim testini şimdilik Python ve JavaScript / TypeScript "
+        return (f"{DESTEKLENMIYOR}: gerçek test motoru birim testini Python, JavaScript / TypeScript, C# ve PHP "
                 f"kodunda yapıyor; {DIL_ADLARI.get(secim.dil, secim.dil)} sonraki adımlarda eklenecek.")
     if "arayuz" in secim.tur:
         return arayuz.desteklenmiyor(secim)
@@ -334,7 +334,7 @@ def _birim_senkron(run_id: str, b: dict, klasor: Path, durdu: _DurduMu, bildir: 
     except HaritaHatasi as hata:
         return {"durum": "hata", "hata": str(hata)}
     if not any(x["tur"] != "sinif" and x.get("hedef") and x.get("test_edilebilir") for x in harita["birimler"]):
-        dil_adi = "JavaScript / TypeScript" if dil == "js" else "Python"
+        dil_adi = DIL_ADLARI.get(dil, "Python")
         return {"durum": "hata", "hata": f"Projede test edilebilir bir {dil_adi} fonksiyonu ya da metodu bulunamadı."}
 
     llm = _llm_istemcisi(durdu, klasor, SAHTE_SENARYOLAR / (secim.get("ornek") or ""))

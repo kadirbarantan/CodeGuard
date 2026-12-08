@@ -1,0 +1,1 @@
+Kalan testler belgelenen davranışa göre doğru, kod sapıyor: Olası Hata olarak işaretlendi. Theory tablosundaki 50 adet durumu ayrı teste alındı. Kapsanmayan dallar için testler eklendi.

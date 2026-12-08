@@ -1,0 +1,1 @@
+BarkodTests.cs'teki eksik parantez düzeltildi.

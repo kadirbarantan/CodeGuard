@@ -1,0 +1,7 @@
+[
+{"test": "BarkodTests.GecerliMi_KontrolBasamagiSifir_TrueDoner", "unit": "Barkod.cs::Barkod.GecerliMi", "line": 23, "title": "Kontrol basamağı 0 olan barkod reddediliyor", "reason": "Belge toplam 10'un katıysa kontrol basamağının 0 olduğunu söylüyor; kod 10 - toplam % 10 hesaplayıp mod almadığı için 10 buluyor ve geçerli barkodu reddediyor."},
+{"test": "CodeGuard.Testler.DepoTests.Dus_StogunTamami_SifiraIner", "unit": "StokTakip.Depo.Dus", "line": 34, "title": "Stoğun tamamı düşülemiyor", "reason": "Belge stoktaki adedin tamamının düşülebileceğini söylüyor; koşul adet >= mevcut olduğu için 5 adetten 5 düşülünce InvalidOperationException fırlatılıyor."},
+{"test": "tests/FiyatHesaplayiciTests.cs::FiyatHesaplayiciTests.KdvDahil_YarimKurusYukariYuvarlanir", "unit": "FiyatHesaplayici.KdvDahil", "line": 16, "title": "Yarım kuruş aşağı yuvarlanıyor", "reason": "Belge yarım kuruşun yukarı yuvarlandığını (0,625 → 0,63) söylüyor; Math.Round varsayılan olarak çifte yuvarladığı için 0,62 dönüyor."},
+{"test": "IndirimYuzdesi_TamElliAdet_YuzdeOn", "unit": "IndirimKurali.cs::IndirimKurali.IndirimYuzdesi", "line": 14, "title": "Tam 50 adette %5 indirim", "reason": "Belge 50 adet ve üzerinde %10 indirim olduğunu söylüyor; koşul miktar > 50 olduğu için tam 50 adette %5 dönüyor."},
+{"test": "SonKullanmaTests::SatilabilirMi_SonGun_True", "unit": "SonKullanma.cs::SonKullanma.SatilabilirMi", "line": 7, "title": "Son kullanma günü satılamıyor", "reason": "Belge son günün dahil olduğunu söylüyor; koşul bugun < sonKullanma olduğu için son gün false dönüyor."}
+]

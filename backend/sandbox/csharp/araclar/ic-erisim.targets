@@ -1,0 +1,11 @@
+<!--
+  Derlemede her projeye eklenir (dotnet build -p:CustomAfterMicrosoftCommonTargets=…; Derleme.cs).
+  Kullanıcının projeleri internal türlerini test projesine açar: C#'ta erişim belirteci yazılmamış sınıflar
+  internal'dır ve testler onlara başka türlü erişemez. Kullanıcının kodu değişmez; yalnızca derleme çıktısına
+  InternalsVisibleTo özniteliği eklenir (GenerateAssemblyInfo kapalı projede eklenmez).
+-->
+<Project>
+  <ItemGroup Condition="'$(AssemblyName)' != 'CodeGuard.Testler'">
+    <InternalsVisibleTo Include="CodeGuard.Testler" />
+  </ItemGroup>
+</Project>

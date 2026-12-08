@@ -9,7 +9,8 @@ Nerede kullanılır (K4, K9):
 - Doğrula: sandbox'ın bulduğu kapsanmayan satırlar haritadaki birim ve dallara bağlanır (geri_bildirim.py).
 - Kod Yorumu sekmesi: birim, dal, hata yolu ve risk bilgisinin deterministik kısmı buradan gelir (K21).
 
-Okunan diller: Python (python.py) ve JavaScript/TypeScript (javascript.py); ikisi aynı çıktı biçimini üretir.
+Okunan diller: Python (python.py), JavaScript/TypeScript (javascript.py), C# (csharp.py) ve PHP (php.py); hepsi aynı
+çıktı biçimini üretir.
 Birim kimliği her dilde `göreli/yol::TamAd` (belge 29). Seçilen dilin dışındaki dosyalar "diger_dil" listesine
 yazılır (K5).
 """
@@ -19,7 +20,9 @@ from pathlib import Path, PurePosixPath
 
 from app.calistirma.yukleme import HARIC
 
-from . import javascript
+from . import csharp, javascript, php
+from .csharp import CsDosyasi
+from .php import PhpDosyasi
 from .javascript import JsCozucu, JsDosyasi, kaynak_disi_mi
 from .python import STANDART_KUTUPHANE, PythonDosyasi, _Cozucu
 
@@ -34,7 +37,8 @@ DIL_UZANTILARI = {
     ".java": "Java", ".kt": "Kotlin", ".go": "Go", ".rb": "Ruby", ".swift": "Swift",
     ".c": "C", ".h": "C", ".cpp": "C++", ".hpp": "C++", ".rs": "Rust", ".dart": "Dart",
 }
-OKUNAN_DILLER = {"python": ("Python", (".py",)), "js": ("JavaScript/TypeScript", javascript.UZANTILAR)}
+OKUNAN_DILLER = {"python": ("Python", (".py",)), "js": ("JavaScript/TypeScript", javascript.UZANTILAR),
+                 "csharp": ("C#", csharp.UZANTILAR), "php": ("PHP", php.UZANTILAR)}
 EN_BUYUK_DOSYA = 1024 * 1024  # bundan büyük dosyalar (çoğunlukla üretilmiş kod) okunmaz
 
 # K1: bu modülleri kullanan birimler birim testine uygun sayılmaz (motor ya da grafik arayüz bağımlı)
@@ -52,6 +56,10 @@ MOTOR_MODULLERI = {
     "three": "three.js (3D grafik)",
     "@babylonjs/core": "Babylon.js (oyun motoru)",
     "electron": "Electron (masaüstü arayüz)",
+    # C# (motor tabanından türeyen sınıfların metotları; csharp.py)
+    "UnityEngine": "Unity (oyun motoru)",
+    "Godot": "Godot (oyun motoru)",
+    "Microsoft.Xna.Framework": "MonoGame / XNA (oyun motoru)",
 }
 
 # Risk (ilk sürüm, ölçümle ayarlanacak): puan = dal sayısı + hata yolu sayısı + kullandığı dış modül sayısı.
@@ -86,7 +94,7 @@ def harita_cikar(kok: Path | str, dil: str = "python", hedefler: list[str] | Non
     """Projenin Kod Haritası.
 
     kok       projenin klasörü (ör. YUKLEME_KLASORU/<run_id>/kaynak)
-    dil       seçilen dil: "python" ya da "js" (JavaScript/TypeScript)
+    dil       seçilen dil: "python", "js" (JavaScript/TypeScript), "csharp" ya da "php"
     hedefler  yalnızca bu dosyalar test hedefidir (GitHub'dan seçilenler, belge 22). Verilmezse hepsi hedeftir.
               Hedef olmayan dosyalar da okunur (bağımlılıklar için) ama "hedef": false işaretlenir.
     """
@@ -103,7 +111,9 @@ def harita_cikar(kok: Path | str, dil: str = "python", hedefler: list[str] | Non
         if PurePosixPath(yol).suffix not in uzantilar:
             continue
         # JS/TS: testler, derleme çıktıları ve ayar dosyaları birim değildir (sandbox'taki kapsama dışıyla aynı)
-        if dil == "js" and (neden := kaynak_disi_mi(yol)):
+        # C#: test dosyaları ve üretilmiş kod (*.g.cs, *.Designer.cs) birim değildir
+        if ((dil == "js" and (neden := kaynak_disi_mi(yol))) or (dil == "csharp" and (neden := csharp.kaynak_disi_mi(yol)))
+                or (dil == "php" and (neden := php.kaynak_disi_mi(yol)))):
             atlanan.append({"yol": yol, "neden": neden})
             continue
         okunacak.append(yol)
@@ -119,9 +129,13 @@ def harita_cikar(kok: Path | str, dil: str = "python", hedefler: list[str] | Non
 
     if dil == "js":
         cozucu, okuyucu, standart = JsCozucu(set(okunacak)), JsDosyasi, javascript.STANDART_KUTUPHANE
+    elif dil == "csharp":
+        cozucu, okuyucu, standart = None, CsDosyasi, csharp.STANDART_KUTUPHANE
+    elif dil == "php":
+        cozucu, okuyucu, standart = None, PhpDosyasi, php.STANDART_KUTUPHANE
     else:
         cozucu, okuyucu, standart = _Cozucu(set(okunacak)), PythonDosyasi, STANDART_KUTUPHANE
-    okunanlar: list[PythonDosyasi | JsDosyasi] = []
+    okunanlar: list[PythonDosyasi | JsDosyasi | CsDosyasi | PhpDosyasi] = []
     for yol in okunacak:
         dosya_yolu = kok / yol
         if dosya_yolu.stat().st_size > EN_BUYUK_DOSYA:
@@ -149,9 +163,14 @@ def harita_cikar(kok: Path | str, dil: str = "python", hedefler: list[str] | Non
                     f"{MOTOR_MODULLERI[motor]} kullanıyor; birim testi yerine Humble Object ile ayrılması önerilir (K1)."
                     if motor else None
                 )
+                if motor is None and birim.get("erisim") in ("private", "protected"):
+                    # C# ve PHP: testten doğrudan çağrılamaz; public üyeler üzerinden kapsanır
+                    birim["test_edilebilir"] = False
+                    birim["neden"] = f"{birim['erisim']}; testten doğrudan çağrılamaz, public üyeler üzerinden dolaylı test edilir."
                 birim["risk"], birim["risk_puani"] = _risk(birim)
             birim["hedef"] = hedef_kumesi is None or d.yol in hedef_kumesi
             birim.pop("_ust", None)
+            birim.pop("_tip", None)
             birimler.append(birim)
         dosyalar.append({
             "yol": d.yol,
@@ -163,6 +182,8 @@ def harita_cikar(kok: Path | str, dil: str = "python", hedefler: list[str] | Non
             "birimler": [b["id"] for b in d.birimler],
             # JS/TS: testlerin erişebildiği adlar ve modül biçimi (Python'da her ad içe aktarılabilir)
             **({"disa_aktarim": d.disa_aktarim} if hasattr(d, "disa_aktarim") else {}),
+            # C# ve PHP: dosyanın ad alanı (testte using / use ile açılır)
+            **({"ad_alani": d.ad_alani, "ad_alanlari": d.ad_alanlari} if hasattr(d, "ad_alanlari") else {}),
         })
 
     islevler = [b for b in birimler if b["tur"] != "sinif"]
