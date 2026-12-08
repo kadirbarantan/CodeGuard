@@ -267,6 +267,38 @@ def _sozdizimi_hatasi(kok: Node, icerik: str) -> str | None:
     return f"satır {satir}: {neden}" + (f" → {metin[:160]}" if metin else "")
 
 
+def siniflara_bol(icerik: str) -> dict[str, str] | None:
+    """Birden çok test sınıfı tek dosyaya yazıldıysa her sınıfı kendi dosyasına ayırır ({tests/<Sınıf>.php: içerik}).
+
+    PHPUnit dosya başına adı dosyayla aynı tek sınıfı yükler; model sınıfları tek dosyada toplarsa dosya reddedilip
+    turlar boşa gitmesin diye ayırmayı kod yapar. Yalnızca sade biçimde: dosya düzeyinde `<?php`, noktalı virgüllü
+    `namespace`, `use` ve adı Test ile biten sınıflar. Başka bir şey varsa (yardımcı sınıf, fonksiyon, süslü parantezli
+    ad alanı, sözdizimi hatası) None döner ve dosya eski kuralla denetlenir.
+    """
+    kok = _ayristir(icerik)
+    if kok.has_error:
+        return None
+    siniflar, ilk = [], None
+    for cocuk in kok.named_children:
+        if cocuk.type == "class_declaration":
+            siniflar.append(cocuk)
+            ilk = cocuk.start_byte if ilk is None else ilk
+        elif cocuk.type == "namespace_definition":
+            if cocuk.child_by_field_name("body") is not None or ilk is not None:
+                return None
+        elif cocuk.type in ("namespace_use_declaration", "php_tag", "comment", "declare_statement"):
+            if ilk is not None and cocuk.type != "comment":
+                return None
+        else:
+            return None
+    adlar = [_metin(c.child_by_field_name("name")) for c in siniflar]
+    if len(siniflar) < 2 or len(set(adlar)) != len(adlar) or not all(TEST_YOLU.match(f"tests/{ad}.php") for ad in adlar):
+        return None
+    ham = icerik.encode("utf-8")
+    bas = ham[:ilk].decode("utf-8").rstrip() + "\n\n"
+    return {f"tests/{ad}.php": bas + ham[c.start_byte:c.end_byte].decode("utf-8") + "\n" for ad, c in zip(adlar, siniflar)}
+
+
 def dosyayi_denetle(yol: str, icerik: str) -> DosyaDenetimi:
     kok = _ayristir(icerik)
     hata = _sozdizimi_hatasi(kok, icerik)

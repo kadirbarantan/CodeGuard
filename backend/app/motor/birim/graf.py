@@ -36,7 +36,7 @@ from langgraph.graph import END, START, StateGraph
 
 from app.analiz.kod_haritasi import birim_kaynagi
 from app.motor.birim import istemler
-from app.motor.birim import denetim_js
+from app.motor.birim import denetim_js, denetim_php
 from app.motor.birim.araclar import kaynak_araci, plan_araci, yazma_araci
 from app.motor.birim.denetim import ayni_test_mi, dosyayi_denetle, fonksiyon_kaynagi, fonksiyonu_koy, test_adlari, yol_duzelt
 from app.motor.birim.dogrulayici import Dogrulayici, anahtar, anahtar_coz
@@ -341,7 +341,7 @@ def _yazimi_uygula(b: Baglam, yazmalar: list[dict], dosyalar: dict[str, str], ol
     """
     sonuc = {"sozdizimi": [], "dosya_retleri": [], "reddedilenler": [], "yazilan": [], "silinen": [], "gecersiz_yol": [],
              "yeni_olasi_hata": [], "notlar": [], "geri_cekilen": [], "kilit_geri_alinan": [], "kalan_geri_alinan": [],
-             "duzeltilen": [], "beklenti_geri_alinan": []}
+             "duzeltilen": [], "beklenti_geri_alinan": [], "bolunen": []}
     onceki = dict(dosyalar)
     # 1) Geri çekilen işaretler (testin kendisi yanlışsa)
     for arg in yazmalar:
@@ -354,7 +354,7 @@ def _yazimi_uygula(b: Baglam, yazmalar: list[dict], dosyalar: dict[str, str], ol
                 sonuc["geri_cekilen"].append({"test": k, "gerekce": str(oge.get("reason") or "").strip()[:600], "tur": tur})
     # 2) Dosyalar
     for arg in yazmalar:
-        for oge in arg.get("files") or []:
+        for oge in _php_siniflari_bol(arg.get("files") or [], b.dil, sonuc["bolunen"]):
             if not isinstance(oge, dict):
                 continue
             ham_yol, icerik = str(oge.get("path", "")), oge.get("content")
@@ -509,7 +509,7 @@ def _yazici_konusmasi(b: Baglam, konusma, yanit: Yanit, dosyalar: dict, olasi_ha
     kaynak_turu = durtme = 0
     toplam = {"sozdizimi": [], "dosya_retleri": [], "reddedilenler": [], "yazilan": [], "silinen": [], "gecersiz_yol": [],
               "yeni_olasi_hata": [], "notlar": [], "geri_cekilen": [], "kilit_geri_alinan": [], "kalan_geri_alinan": [],
-              "duzeltilen": [], "beklenti_geri_alinan": [], "kaynak_istegi": 0, "hizli_sozdizimi": 0, "yazildi": False}
+              "duzeltilen": [], "beklenti_geri_alinan": [], "bolunen": [], "kaynak_istegi": 0, "hizli_sozdizimi": 0, "yazildi": False}
     while True:
         b.kontrol()
         yazmalar = [c for c in yanit.arac_cagrilari if c.ad == "write_tests"]
@@ -518,7 +518,7 @@ def _yazici_konusmasi(b: Baglam, konusma, yanit: Yanit, dosyalar: dict, olasi_ha
         if yazmalar:
             sonuc = _yazimi_uygula(b, [c.argumanlar for c in yazmalar], dosyalar, olasi_hatalar, tur, kalanlar)
             for alan in ("sozdizimi", "dosya_retleri", "reddedilenler", "yazilan", "silinen", "gecersiz_yol", "yeni_olasi_hata",
-                         "notlar", "geri_cekilen", "kilit_geri_alinan", "kalan_geri_alinan", "duzeltilen", "beklenti_geri_alinan"):
+                         "notlar", "geri_cekilen", "kilit_geri_alinan", "kalan_geri_alinan", "duzeltilen", "beklenti_geri_alinan", "bolunen"):
                 toplam[alan] += sonuc[alan]
             toplam["yazildi"] = True
             if sonuc["sozdizimi"] and hizli < b.hizli_duzeltme_siniri:
@@ -588,6 +588,22 @@ _YOL_KURALI = {
     "csharp": "yalnızca tests/<Ad>Tests.cs yazılabilir (ör. Depo.cs → tests/DepoTests.cs)",
     "php": "yalnızca tests/<Ad>Test.php yazılabilir (ör. src/Desi.php → tests/DesiTest.php; sınıf adı dosya adıyla aynı)",
 }
+
+
+def _php_siniflari_bol(ogeler: list, dil: str, bolunen: list) -> list:
+    """PHP'de tek dosyaya yazılmış birden çok test sınıfını ayrı dosyalara böler (denetim_php.siniflara_bol)."""
+    if dil != "php":
+        return ogeler
+    sonuc = []
+    for oge in ogeler:
+        icerik = oge.get("content") if isinstance(oge, dict) else None
+        parcalar = denetim_php.siniflara_bol(icerik) if isinstance(icerik, str) and icerik.strip() else None
+        if not parcalar:
+            sonuc.append(oge)
+            continue
+        bolunen.append({"path": str(oge.get("path", "")), "dosyalar": list(parcalar)})
+        sonuc += [{"path": y, "content": i} for y, i in parcalar.items()]
+    return sonuc
 
 
 def _reddedilen_metni(reddedilenler: list[dict], dosya_retleri: list[dict], gecersiz_yol: list[str],
@@ -732,6 +748,9 @@ def yaz(b: Baglam, durum: Durum) -> Durum:
     test_sayisi = sum(len(test_adlari(i, y)) for y, i in dosyalar.items())
     reddedilen = sonuc["reddedilenler"]
     ek = []
+    if sonuc["bolunen"]:
+        bolumler = "; ".join(f"{x['path']} → {len(x['dosyalar'])} dosya" for x in sonuc["bolunen"])
+        ek.append(f"Tek dosyadaki test sınıfları ayrı dosyalara bölündü: {bolumler}.")
     if sonuc["yeni_olasi_hata"]:
         ek.append(f"{len(sonuc['yeni_olasi_hata'])} test Olası Hata olarak işaretlendi.")
     if reddedilen:
