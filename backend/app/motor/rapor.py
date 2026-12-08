@@ -71,9 +71,14 @@ def _adres(dugum: ast.AST) -> str | None:
 
 def _test_cagrilari(test_dosyalari: list[dict]) -> list[tuple[str, set[str], set[tuple[str, str]]]]:
     """Her test fonksiyonu için (adı, gövdesinde çağrılan adlar, TestClient istekleri). Birim başına test sayısı için.
-    JS/TS test dosyalarında aynı bilgi denetim_js.cagri_ozeti'nden (supertest istekleri dahil)."""
+    JS/TS test dosyalarında aynı bilgi denetim_js.cagri_ozeti'nden (supertest istekleri dahil), C#'ta denetim_cs'ten."""
     testler = []
     for f in test_dosyalari:
+        if f["yol"].endswith(".cs"):
+            from app.motor.birim import denetim_cs
+
+            testler += denetim_cs.cagri_ozeti(f["kod"], f["yol"])
+            continue
         if not f["yol"].endswith(".py"):
             from app.motor.birim import denetim_js  # tree-sitter yalnızca JS raporunda gerekir
 
@@ -126,8 +131,8 @@ def kod_yorumu(harita: dict, sonuc: dict, proje: str, yorum: dict | None = None)
     birimler = {b["id"]: b for b in harita["birimler"]}
     testler = _test_cagrilari(sonuc.get("test_dosyalari", []))
     y = yorum or {"ozet": "", "dosyalar": {}, "birimler": {}}
-    js = harita.get("dil") == "js"
-    dil_adi, belge_adi = ("JavaScript / TypeScript", "JSDoc") if js else ("Python", "docstring")
+    dil_adi, belge_adi = {"js": ("JavaScript / TypeScript", "JSDoc"), "csharp": ("C#", "XML belge yorumu")}.get(
+        harita.get("dil"), ("Python", "docstring"))
     dosyalar = []
     for d in harita["dosyalar"]:
         islevler = [birimler[i] for i in d["birimler"] if i in birimler and birimler[i]["tur"] != "sinif"]

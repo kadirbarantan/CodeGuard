@@ -1,0 +1,95 @@
+{
+ "units": [
+  {
+   "unit": "Depo.cs::Depo.Dus",
+   "priority": 1,
+   "scenarios": [
+    "stok azalır",
+    "stoğun tamamı düşülebilir: 5'ten 5 → 0",
+    "stoktan fazlası → InvalidOperationException, stok değişmez",
+    "0 ya da negatif adet → ArgumentOutOfRangeException"
+   ]
+  },
+  {
+   "unit": "IndirimKurali.cs::IndirimKurali.IndirimYuzdesi",
+   "priority": 1,
+   "scenarios": [
+    "1–9 adet %0",
+    "10–49 adet %5 (10 ve 49 sınırları)",
+    "50 adet ve üzeri %10 (tam 50 dahil)",
+    "1'den küçük miktar → ArgumentOutOfRangeException"
+   ]
+  },
+  {
+   "unit": "Barkod.cs::Barkod.GecerliMi",
+   "priority": 1,
+   "scenarios": [
+    "geçerli EAN-13 → true",
+    "kontrol basamağı 0 olan geçerli barkod → true (belge: toplam 10'un katıysa 0)",
+    "yanlış kontrol basamağı → false",
+    "null, boş, 13 haneden farklı, rakam dışı karakter → false, hata fırlatmaz"
+   ]
+  },
+  {
+   "unit": "FiyatHesaplayici.cs::FiyatHesaplayici.KdvDahil",
+   "priority": 2,
+   "scenarios": [
+    "100 ve %20 → 120",
+    "yarım kuruş yukarı: 0,625 → 0,63",
+    "negatif fiyat ya da negatif oran → ArgumentOutOfRangeException"
+   ]
+  },
+  {
+   "unit": "SonKullanma.cs::SonKullanma.SatilabilirMi",
+   "priority": 2,
+   "scenarios": [
+    "son günden önce satılabilir",
+    "son gün dahil satılabilir",
+    "son günden sonra satılamaz"
+   ]
+  },
+  {
+   "unit": "Depo.cs::Depo.Ekle",
+   "priority": 2,
+   "scenarios": [
+    "adet artar",
+    "0 adet → ArgumentOutOfRangeException",
+    "boş ürün kodu → ArgumentException"
+   ]
+  },
+  {
+   "unit": "Depo.cs::Depo.KritikUrunler",
+   "priority": 2,
+   "scenarios": [
+    "eşiğe eşit ve altındakiler sıralı döner",
+    "negatif eşik → ArgumentOutOfRangeException"
+   ]
+  },
+  {
+   "unit": "IndirimKurali.cs::IndirimKurali.SatirTutari",
+   "priority": 3,
+   "scenarios": [
+    "10 TL × 10 adet, %5 → 95",
+    "yarım kuruş yukarı",
+    "negatif fiyat → ArgumentOutOfRangeException"
+   ]
+  },
+  {
+   "unit": "SonKullanma.cs::SonKullanma.KalanGun",
+   "priority": 3,
+   "scenarios": [
+    "3 gün kala 3",
+    "geçmiş tarih negatif"
+   ]
+  },
+  {
+   "unit": "Depo.cs::Depo.Adet",
+   "priority": 3,
+   "scenarios": [
+    "depoya girmemiş ürün 0"
+   ]
+  }
+ ],
+ "order_note": "Stok düşme ve miktar indirimi sınır değerli; önce onlar.",
+ "setup_note": "Depo testlerinde her test yeni bir Depo nesnesiyle başlar (alan olarak). Tarihleri DateOnly ile sabit ver."
+}

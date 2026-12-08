@@ -62,7 +62,7 @@ DILLER = {
     # C#: kurulum projeyi hacme kopyalar ve NuGet paketlerini indirir; her çalıştırmada gerekir. Paylaşılan paket
     # önbelleği yok: kurulumda kullanıcının MSBuild kodu çalışmasa da başka bir çalıştırmanın paketlerine
     # dokunabilecek bir yol bırakılmasın (test araçları imajın içinde, ağsız okunur).
-    "csharp": Dil("csharp", "codeguard-sandbox-csharp:1", "sandbox/csharp", (), None, None, her_zaman_kurulum=True),
+    "csharp": Dil("csharp", "codeguard-sandbox-csharp:2", "sandbox/csharp", (), None, None, her_zaman_kurulum=True),
 }
 IMAJ = DILLER["python"].imaj  # eski adlar (Python)
 IMAJ_KLASORU = DILLER["python"].klasor

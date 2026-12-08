@@ -82,7 +82,7 @@ Güvenlik testlerinin 8'i de geçmelidir. otopark'ta 56 testten bilinen 5 hata y
 C# imajı (.NET 10 SDK, xUnit, coverlet; ~1,5 GB):
 
 ```bash
-docker build -t codeguard-sandbox-csharp:1 sandbox/csharp      # imajı kur (bir kez)
+docker build -t codeguard-sandbox-csharp:2 sandbox/csharp      # imajı kur (bir kez)
 python araclar/sandbox_dene.py sandbox/csharp/guvenlik-testleri/proje sandbox/csharp/guvenlik-testleri/testler --dil csharp
 ```
 

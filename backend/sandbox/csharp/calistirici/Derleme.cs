@@ -55,6 +55,8 @@ static partial class Derleme
                     "build", "CodeGuard.Testler.csproj", "-nologo", "-v:q", "-m:1", "-nodeReuse:false",
                     "-clp:NoSummary;ForceNoAlign", "-p:UseSharedCompilation=false",
                     $"-p:RestoreSources={Ortak.Paketler}", "-p:NuGetAudit=false",
+                    // internal türler test projesine açılır (araclar/ic-erisim.targets)
+                    $"-p:CustomAfterMicrosoftCommonTargets={Ortak.Araclar}/sablon/ic-erisim.targets",
                 ],
                 Ortak.TestProjesi, Ortak.DotnetOrtami(Ortak.Paketler));
             gunluk = cikti;

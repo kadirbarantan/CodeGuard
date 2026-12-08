@@ -54,7 +54,12 @@ PLAN_TAMAMLAMA_SINIRI = 40  # test edilebilir birim sayısı bunu aşmıyorsa pl
 
 
 class KurulumHatasi(Exception):
-    """Projenin bağımlılıkları kurulamadı (K5: süreç durur, "kurulum hatası" raporlanır)."""
+    """Projenin bağımlılıkları kurulamadı (K5: süreç durur, "kurulum hatası" raporlanır). C#'ta kullanıcının kodu
+    derlenmediğinde de (mesaj farklı): testlerle düzeltilemez."""
+
+    def __init__(self, ayrinti: str = "", mesaj: str = "Projenin bağımlılıkları kurulamadı."):
+        super().__init__(ayrinti)
+        self.mesaj = mesaj
 
 
 class Durum(TypedDict, total=False):
@@ -102,7 +107,7 @@ class Baglam:
 
     @property
     def kosucu(self) -> str:
-        return "Jest" if self.dil == "js" else "pytest"
+        return {"js": "Jest", "csharp": "xUnit"}.get(self.dil, "pytest")
 
     def test_edilebilirler(self) -> list[dict]:
         return [b for b in self.harita["birimler"] if b["tur"] != "sinif" and b.get("hedef") and b.get("test_edilebilir")]
@@ -154,6 +159,12 @@ def birim_coz(birimler: dict[str, dict], metin: str) -> dict | None:
         for yol in _modul_yolu(modul):
             if f"{yol}::{ad}" in birimler:
                 return birimler[f"{yol}::{ad}"]
+    # C#: ad alanıyla yazılmış ("StokTakip.Depo.Dus" → Depo.Dus); öndeki parçalar atılarak aranır
+    parcalar = metin.split("::")[-1].split(".")
+    for i in range(1, len(parcalar) - 1):
+        adaylar = [x for x in birimler.values() if x["tam_ad"] == ".".join(parcalar[i:])]
+        if len(adaylar) == 1:
+            return adaylar[0]
     if "::" in metin:  # dosya yanlış ama ad tek: yalnızca adla
         ad = metin.split("::", 1)[1]
         adaylar = [x for x in birimler.values() if x["tam_ad"] == ad or x["ad"] == ad]
@@ -200,9 +211,38 @@ def _js_test_bul(metin: str, dosyalar: dict[str, str]) -> str | None:
     return None
 
 
+def _cs_test_bul(metin: str, dosyalar: dict[str, str]) -> str | None:
+    """C# test adını anahtara çevirir. Kabul edilenler: "tests/DepoTests.cs::DepoTests.Dus", "DepoTests.Dus",
+    ad alanlı "StokTakip.Tests.DepoTests.Dus", "DepoTests::Dus", "Dus" (tek eşleşmeyse), Theory parametreleriyle "Dus(adet: 1)"."""
+    metin = re.sub(r"\(.*\)\s*$", "", (metin or "").strip())
+    dosya_parcasi = ""
+    if "::" in metin:
+        on, _, son = metin.rpartition("::")
+        if on.endswith(".cs"):
+            dosya_parcasi, metin = on.replace("\\", "/"), son
+        else:
+            metin = f"{on}.{son}"
+    metin = metin.replace("+", ".").strip(". ")
+    if not metin:
+        return None
+    adlar = [(yol, ad) for yol, icerik in dosyalar.items() if yol.endswith(".cs")
+             and (not dosya_parcasi or posixpath.basename(yol) == posixpath.basename(dosya_parcasi))
+             for ad in test_adlari(icerik, yol)]
+    for yol, ad in adlar:
+        if ad == metin:
+            return anahtar(yol, ad)
+    # Ad alanı önde ya da sınıf zinciri eksik: sondan eşleşen ve tek olan
+    adaylar = [(yol, ad) for yol, ad in adlar if metin.endswith("." + ad) or ad.endswith("." + metin)]
+    if len(adaylar) == 1:
+        return anahtar(*adaylar[0])
+    return None
+
+
 def _test_bul(metin: str, dosyalar: dict[str, str]) -> str | None:
     """Ajanın yazdığı test adını anahtara çevirir: "test_x", "TestA::test_x", "tests/test_posts.py::test_x" …
-    JS/TS test dosyalarında _js_test_bul."""
+    JS/TS test dosyalarında _js_test_bul, C#'ta _cs_test_bul."""
+    if any(y.endswith(".cs") for y in dosyalar):
+        return _cs_test_bul(metin, dosyalar)
     if any(not y.endswith(".py") for y in dosyalar):
         return _js_test_bul(metin, dosyalar)
     metin = (metin or "").strip().split("[")[0]
@@ -229,7 +269,9 @@ def _test_bul(metin: str, dosyalar: dict[str, str]) -> str | None:
 _KENDI_HATASI = re.compile(
     r"^(?:[\w.]+\.)?(?:ImportError|ModuleNotFoundError|NameError|UnboundLocalError|SyntaxError|IndentationError|TypeError"
     r"|AttributeError|ReferenceError)\b"
-    r"|fixture '[^']*' not found|collection failure|Cannot find module|is not (?:a function|defined|a constructor|iterable)")
+    r"|fixture '[^']*' not found|collection failure|Cannot find module|is not (?:a function|defined|a constructor|iterable)"
+    # C#: derleme hatası; testin kendi kurulumundaki tür / üye hataları
+    r"|\berror CS\d{4}\b|^System\.(?:MissingMethodException|MissingMemberException|TypeLoadException|InvalidCastException)\b")
 
 
 def testin_kendi_hatasi_mi(mesaj: str) -> bool:
@@ -499,6 +541,7 @@ def _kaynak_birimleri(b: Baglam, durum: Durum) -> list[str]:
 _YOL_KURALI = {
     "python": "yalnızca tests/test_<ad>.py ve tests/conftest.py yazılabilir",
     "js": "yalnızca tests/<ad>.test.js yazılabilir; TypeScript projede tests/<ad>.test.ts",
+    "csharp": "yalnızca tests/<Ad>Tests.cs yazılabilir (ör. Depo.cs → tests/DepoTests.cs)",
 }
 
 
@@ -537,8 +580,13 @@ def analiz(b: Baglam, durum: Durum) -> Durum:
                                       f"{o['dal']} dal, {o['hata_yolu']} hata yolu.", 1)
     if o["test_edilemeyen"]:
         motorlar = sorted({m for x in b.harita["birimler"] if not x.get("test_edilebilir", True) for m in x.get("dis_moduller", [])})
-        b.olay("Bağımlılık Analizi", "Analiz", f"{', '.join(motorlar)} kullanan {o['test_edilemeyen']} birim ayrıldı; "
-                                               f"{len(b.test_edilebilirler())} birim test edilebilir.", 1)
+        motor_sayisi = sum(1 for x in b.harita["birimler"] if not x.get("test_edilebilir", True) and x.get("dis_moduller"))
+        parcalar = []
+        if motor_sayisi:
+            parcalar.append(f"{', '.join(motorlar)} kullanan {motor_sayisi} birim ayrıldı")
+        if o["test_edilemeyen"] - motor_sayisi > 0:  # C#: private / protected üyeler (dolaylı test edilir)
+            parcalar.append(f"{o['test_edilemeyen'] - motor_sayisi} private/protected üye dolaylı test edilecek")
+        b.olay("Bağımlılık Analizi", "Analiz", "; ".join(parcalar) + f"; {len(b.test_edilebilirler())} birim test edilebilir.", 1)
     kurulum = b.dogrulayici.oturum.kur()
     if kurulum["durum"] == "hata":
         raise KurulumHatasi((kurulum.get("gunluk_sonu") or "")[-1500:])
@@ -692,6 +740,8 @@ def dogrula(b: Baglam, durum: Durum) -> Durum:
     d = b.dogrulayici.tur(tur, dosyalar, olasi_hatalar)
     if d["durum"] == "kurulum_hatasi":
         raise KurulumHatasi("Bağımlılıklar kurulamadı.")
+    if d["durum"] == "derleme_hatasi":
+        raise KurulumHatasi(d.get("derleme_hatasi") or "", mesaj="Projenin kodu derlenmedi; testler çalıştırılamadı.")
     for k in d["olasi_hata_gecen"]:
         olasi_hatalar.pop(k, None)
 

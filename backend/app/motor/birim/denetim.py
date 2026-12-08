@@ -15,8 +15,8 @@ Doğrulayıcı testleri çalıştırmadan önce her dosyayı denetler:
 
 Reddedilen testler dosyadan çıkarılır ve nedeniyle birlikte sonraki turda ajana bildirilir.
 Olası Hata kilidi (K6: "test koda uydurulmaz") için yardımcılar da burada: fonksiyon_kaynagi, ayni_test_mi, fonksiyonu_koy.
-Buradaki kurallar Python'a özgüdür. JS/TS testleri (tests/<ad>.test.js) aynı arayüzle denetim_js.py'ye gider:
-fonksiyonlar dosya yolundan (`yol`) dili anlar; yol verilmezse Python.
+Buradaki kurallar Python'a özgüdür. JS/TS testleri (tests/<ad>.test.js) aynı arayüzle denetim_js.py'ye, C# testleri
+(tests/<Ad>Tests.cs) denetim_cs.py'ye gider: fonksiyonlar dosya yolundan (`yol`) dili anlar; yol verilmezse Python.
 """
 from __future__ import annotations
 
@@ -38,8 +38,17 @@ _FONK = (ast.FunctionDef, ast.AsyncFunctionDef)
 
 
 def _js(yol: str | None) -> bool:
-    """Yol bir JS/TS test dosyasıysa True (denetim_js.py'ye yönlendirilir)."""
+    """Yol Python dışı bir test dosyasıysa True (denetim_js.py ya da denetim_cs.py'ye yönlendirilir)."""
     return yol is not None and not yol.endswith(".py")
+
+
+def _dil_modulu(yol: str):
+    """Python dışı test dosyasının denetim modülü: .cs → denetim_cs (xUnit), diğerleri → denetim_js (Jest)."""
+    if yol.endswith(".cs"):
+        from app.motor.birim import denetim_cs
+        return denetim_cs
+    from app.motor.birim import denetim_js
+    return denetim_js
 
 
 @dataclass
@@ -57,6 +66,9 @@ def yol_duzelt(yol: str, dil: str = "python") -> str | None:
     if dil == "js":
         from app.motor.birim import denetim_js
         return denetim_js.yol_duzelt(yol)
+    if dil == "csharp":
+        from app.motor.birim import denetim_cs
+        return denetim_cs.yol_duzelt(yol)
     yol = (yol or "").strip().replace("\\", "/")
     while yol.startswith("./"):
         yol = yol[2:]
@@ -92,8 +104,7 @@ def test_fonksiyonlari(agac: ast.Module) -> list[tuple[str, ast.AST, ast.ClassDe
 
 def test_adlari(icerik: str, yol: str | None = None) -> list[str]:
     if _js(yol):
-        from app.motor.birim import denetim_js
-        return denetim_js.test_adlari(icerik, yol)
+        return _dil_modulu(yol).test_adlari(icerik, yol)
     try:
         return [ad for ad, _, _ in test_fonksiyonlari(ast.parse(icerik))]
     except SyntaxError:
@@ -207,8 +218,7 @@ def _dosya_yasaklari(agac: ast.Module) -> str | None:
 
 def dosyayi_denetle(yol: str, icerik: str) -> DosyaDenetimi:
     if _js(yol):
-        from app.motor.birim import denetim_js
-        return denetim_js.dosyayi_denetle(yol, icerik)
+        return _dil_modulu(yol).dosyayi_denetle(yol, icerik)
     try:
         agac = ast.parse(icerik, filename=yol)
         compile(agac, yol, "exec")
@@ -243,8 +253,7 @@ def _aralik(dugum) -> tuple[int, int]:
 def fonksiyon_kaynagi(icerik: str, ad: str, yol: str | None = None) -> str | None:
     """Bir testin kaynağı (dekoratörleri ve girintisiyle); yoksa None. ad: "test_x" ya da "TestSinif::test_x"."""
     if _js(yol):
-        from app.motor.birim import denetim_js
-        return denetim_js.fonksiyon_kaynagi(icerik, ad, yol)
+        return _dil_modulu(yol).fonksiyon_kaynagi(icerik, ad, yol)
     try:
         dugum = _test_dugumu(ast.parse(icerik), ad)
     except SyntaxError:
@@ -258,8 +267,7 @@ def fonksiyon_kaynagi(icerik: str, ad: str, yol: str | None = None) -> str | Non
 def ayni_test_mi(kod1: str | None, kod2: str | None, yol: str | None = None) -> bool:
     """İki test kaynağı anlamca aynı mı (boşluk ve yorum farkları sayılmaz)."""
     if _js(yol):
-        from app.motor.birim import denetim_js
-        return denetim_js.ayni_test_mi(kod1, kod2, yol)
+        return _dil_modulu(yol).ayni_test_mi(kod1, kod2, yol)
     if kod1 is None or kod2 is None:
         return kod1 is kod2
     try:
@@ -271,8 +279,7 @@ def ayni_test_mi(kod1: str | None, kod2: str | None, yol: str | None = None) -> 
 def fonksiyonu_koy(icerik: str, ad: str, kod: str, yol: str | None = None) -> str | None:
     """Testi verilen kaynakla değiştirir; dosyada yoksa ekler (sınıf metodu sınıfın sonuna). Sonuç derlenemezse None."""
     if _js(yol):
-        from app.motor.birim import denetim_js
-        return denetim_js.fonksiyonu_koy(icerik, ad, kod, yol)
+        return _dil_modulu(yol).fonksiyonu_koy(icerik, ad, kod, yol)
     try:
         agac = ast.parse(icerik)
     except SyntaxError:
@@ -312,8 +319,7 @@ def testleri_cikar(icerik: str, adlar: set[str], yol: str | None = None) -> str 
     if not adlar:
         return icerik
     if _js(yol):
-        from app.motor.birim import denetim_js
-        return denetim_js.testleri_cikar(icerik, adlar, yol)
+        return _dil_modulu(yol).testleri_cikar(icerik, adlar, yol)
     agac = ast.parse(icerik)
     satirlar = icerik.splitlines(keepends=True)
 

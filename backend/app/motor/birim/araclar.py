@@ -176,13 +176,35 @@ YAZMA_ARACI_JS = _js(YAZMA_ARACI, {
 })
 
 
+
+# ── C# (xUnit) ────────────────────────────────────────────────────────────
+
+_CS_BIRIM = "Birim kimliği, haritadaki gibi: <Dosya>.cs::<Sınıf>.<Metot> (ad alanı olmadan)"
+_CS_TEST = "Testin tam adı: test sınıfı ve metot noktayla, ör. <Sınıf>Tests.<Metot>_BosGirdide_HataVerir"
+
+PLAN_ARACI_CS = _js(PLAN_ARACI, {("properties", "units", "items", "properties", "unit"): _CS_BIRIM})
+KAYNAK_ARACI_CS = _js(KAYNAK_ARACI, {
+    ("properties", "unit_ids"): "Birim kimlikleri (ör. <Dosya>.cs::<Sınıf>.<Metot>, <Dosya>.cs::<Sınıf>) ya da dosya "
+                                "yolları (ör. <Klasör>/<Dosya>.cs)",
+})
+YAZMA_ARACI_CS = _js(YAZMA_ARACI, {
+    ("properties", "files", "items", "properties", "path"): "tests/<Dosya>Tests.cs",
+    ("properties", "files", "items", "properties", "content"): "Dosyanın tam içeriği (C#, xUnit).",
+    ("properties", "suspected_bugs", "items", "properties", "test"): _CS_TEST,
+    ("properties", "suspected_bugs", "items", "properties", "unit"):
+        "Hatalı olduğunu düşündüğün birim, ör. <Dosya>.cs::<Sınıf>.<Metot>",
+    ("properties", "retracted_bugs", "items", "properties", "test"): _CS_TEST,
+    ("properties", "fixed_tests", "items", "properties", "test"): _CS_TEST,
+})
+
+
 def plan_araci(dil: str = "python") -> Arac:
-    return PLAN_ARACI_JS if dil == "js" else PLAN_ARACI
+    return {"js": PLAN_ARACI_JS, "csharp": PLAN_ARACI_CS}.get(dil, PLAN_ARACI)
 
 
 def kaynak_araci(dil: str = "python") -> Arac:
-    return KAYNAK_ARACI_JS if dil == "js" else KAYNAK_ARACI
+    return {"js": KAYNAK_ARACI_JS, "csharp": KAYNAK_ARACI_CS}.get(dil, KAYNAK_ARACI)
 
 
 def yazma_araci(dil: str = "python") -> Arac:
-    return YAZMA_ARACI_JS if dil == "js" else YAZMA_ARACI
+    return {"js": YAZMA_ARACI_JS, "csharp": YAZMA_ARACI_CS}.get(dil, YAZMA_ARACI)

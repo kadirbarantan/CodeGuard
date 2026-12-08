@@ -50,7 +50,7 @@ def birim_testi(
 
     kaynak    test edilecek proje klasörü (yalnızca okunur; testler ayrı klasöre yazılır)
     calisma   sandbox çalıştırmalarının klasörü (her çalıştırmanın testleri ve ham çıktıları)
-    secim     sitenin seçimi: alan, dil ("python" ya da "js"; JS/TS'te testler Jest ile), digerMetin
+    secim     sitenin seçimi: alan, dil ("python", "js" ya da "csharp"; JS/TS'te testler Jest, C#'ta xUnit ile), digerMetin
     hedefler  yalnızca bu dosyalar test edilir (GitHub'dan seçilenler); verilmezse hepsi
     tek_atis  K7 karşılaştırması: testler bir kez yazılır ve çalıştırılır; geri bildirim ve düzeltme turu yok
               (en_fazla_tur yok sayılır). Sonuçtaki "kip": "tek_atis" | "dongu".
@@ -80,7 +80,7 @@ def birim_testi(
             durum = graf_kur(baglam).invoke({}, config={"recursion_limit": 80})
             sonuc = _ozet(baglam, durum)
     except KurulumHatasi as hata:
-        sonuc = {"durum": "kurulumHatasi", "hata": "Projenin bağımlılıkları kurulamadı.", "ayrinti": str(hata)[-1500:]}
+        sonuc = {"durum": "kurulumHatasi", "hata": hata.mesaj, "ayrinti": str(hata)[-1500:]}
     except Durduruldu:
         sonuc = {"durum": "durduruldu", "hata": None}
     except (LLMHatasi, SandboxHatasi, HaritaHatasi) as hata:

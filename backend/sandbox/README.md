@@ -26,7 +26,7 @@ Kurallar kapsayıcı başlatılırken `app/motor/sandbox.py` tarafından uygulan
 ```
 docker build -t codeguard-sandbox-python:1 sandbox/python
 docker build -t codeguard-sandbox-js:2 sandbox/js
-docker build -t codeguard-sandbox-csharp:1 sandbox/csharp
+docker build -t codeguard-sandbox-csharp:2 sandbox/csharp
 ```
 
 İmajın klasöründeki bir dosya (`araclar.txt`, `araclar/package-lock.json`, `calistir.py`, `calistir.js`, `junit-raporcu.js`) değişirse imaj yeniden kurulur. Araç sürümleri ya da çıktı sözleşmesi değişirse etiket artırılır ve `app/motor/sandbox.py`'deki `DILLER` güncellenir. JS imajı 02.12'de `:2` oldu (`kapsama.json` eklendi); `:1` kurulduysa `:2` yeniden kurulur, `npm ci` katmanı önbellekten geldiği için kısa sürer.
@@ -59,6 +59,7 @@ docker build -t codeguard-sandbox-csharp:1 sandbox/csharp
 - **Kopyalanmayanlar:** `bin`, `obj`, `.git`, `.vs`, `TestResults`, `packages` klasörleri ve `global.json` (belirli bir SDK sürümü isterse derleme hiç başlamazdı). Projedeki `nuget.config` kullanılmaz, yalnızca nuget.org.
 - **Hangi projeler test edilir:** kullanıcının test projeleri (xUnit, NUnit, MSTest ya da `Microsoft.NET.Test.Sdk` kullananlar) dışındaki bütün `.csproj`'lar test projesine bağlanır. Proje dosyası hiç yoksa `.cs` dosyaları tek bir kütüphane (`CodeGuard.Kod`, net10.0) olarak derlenir.
 - **Derlenmeyen test dosyası:** C#'ta tek bir bozuk dosya bütün test projesini durdurur. Hata yalnızca test dosyalarındaysa o dosyalar dışarıda bırakılıp yeniden derlenir (en fazla 6 deneme); diğer testler çalışır. Dışarıda kalanlar `junit.xml`'e pytest'teki gibi `collection failure` hatası olarak yazılır, mesajda derleyicinin hataları (`Dosya.cs(12,5): error CS0103: …`) bulunur.
+- **internal türler testlere açık:** derlemede her projeye `araclar/ic-erisim.targets` eklenir (`-p:CustomAfterMicrosoftCommonTargets`); kullanıcının projeleri `InternalsVisibleTo("CodeGuard.Testler")` ile derlenir. C#'ta erişim belirteci yazılmamış sınıflar internal'dır; bu olmadan testler onlara erişemezdi. Kullanıcının dosyaları değişmez. (İmaj `:2`, belge 45.)
 - **Kullanıcının kodu derlenmiyorsa** testler çalışmaz, durum `derleme_hatasi` olur; hatalar `derleme.json`'dadır (proje köküne göre yollar).
 - **Çıktılar:** `junit.xml` (xUnit'in TRX'inden çevrilir; `classname` test sınıfı, `name` metot, Theory'de parametreleriyle: `Teori(a: 2, b: 2, c: 5)`), `kapsama.xml` (coverlet'in Cobertura'sı sadeleştirilir: tür başına değil dosya başına tek kayıt, yollar proje köküne göre, `obj/` altındaki üretilmiş dosyalar atılır), `derleme.json`, `durum.json`.
 - **Dal kapsaması:** Cobertura'da satır başına "1/2" yazılır, hangi yolun denenmediği yazılmaz (JS'teki gibi). Hangi `if` / `?:` / `??` olduğunu Kod Haritası söyler.

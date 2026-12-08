@@ -13,6 +13,9 @@ durumları fonksiyon başına birleştirilir (bir durum kalırsa fonksiyon kalm�
 JS/TS'te: "tests/sepet.test.js::Sepet › ekle › boş sepete ekler" (describe başlıkları ve test başlığı, Jest'in
 gösterimi). test.each ve döngüyle üretilen testlerin durumları dosyadaki şablon adında birleştirilir
 ("toplam › %d + %d"); eşleme için test dosyalarının içeriği gerekir (denetim_js.test_eslestirici).
+C#'ta: "tests/DepoTests.cs::DepoTests.Dus_FazlasiHataVerir" (sınıf zinciri ve metot, ad alanı olmadan). JUnit'teki
+sınıf adı ad alanıyla gelir; hangi dosyada olduğu test dosyalarından okunur (denetim_cs.sinif_adlari). [Theory]
+durumları metot adında birleştirilir. Derlenmeyen test dosyası "toplama" hatasıdır (sınıf adı dosyanın adı).
 """
 from __future__ import annotations
 
@@ -21,7 +24,7 @@ import re
 from pathlib import Path
 
 from app.analiz.geri_bildirim import geri_bildirim_metni, kapsama_geri_bildirimi
-from app.motor.birim import denetim_js
+from app.motor.birim import denetim_cs, denetim_js
 from app.motor.birim.denetim import fonksiyon_kaynagi, testleri_cikar
 from app.motor.sandbox import Oturum
 
@@ -38,11 +41,18 @@ def anahtar_coz(test_anahtari: str) -> tuple[str, str]:
 
 
 class _JsAdlari:
-    """JUnit'teki somut JS test adını dosyadaki test adına (şablona) çevirir; dosya başına bir eşleştirici."""
+    """JUnit'teki somut JS test adını dosyadaki test adına (şablona) çevirir; dosya başına bir eşleştirici.
+    C# test dosyaları varsa JUnit'teki tam sınıf adı → (dosya, sınıf zinciri) tablosunu da tutar (cs)."""
 
     def __init__(self, dosyalar: dict[str, str] | None):
         self.dosyalar = dosyalar or {}
         self._eslestiriciler: dict = {}
+        self.cs: dict[str, tuple[str, str]] = {}
+        self.csharp = any(y.endswith(".cs") for y in self.dosyalar)
+        for yol, icerik in self.dosyalar.items():
+            if yol.endswith(".cs"):
+                for tam, zincir in denetim_cs.sinif_adlari(icerik).items():
+                    self.cs.setdefault(tam, (yol, zincir))
 
     def __call__(self, dosya: str, isim: str) -> str:
         if dosya not in self.dosyalar:
@@ -52,8 +62,11 @@ class _JsAdlari:
         return self._eslestiriciler[dosya](isim) or isim
 
 
-def _toplama_dosyasi(isim: str | None) -> str:
-    """Yüklenemeyen dosyanın JUnit'teki adından yolu: Python "test_posts" → tests/test_posts.py; JS'te ad zaten yoldur."""
+def _toplama_dosyasi(isim: str | None, sinif: str | None = None) -> str:
+    """Yüklenemeyen dosyanın JUnit'teki adından yolu: Python "test_posts" → tests/test_posts.py; JS'te ad zaten yoldur.
+    C#'ta derlenmeyen dosyanın adı sınıf alanındadır: "DepoTests.cs" → tests/DepoTests.cs."""
+    if sinif and sinif.endswith(".cs"):
+        return sinif if sinif.startswith("tests/") else f"tests/{sinif}"
     if not isim:
         return "?"
     return isim if "/" in isim else f"tests/{isim}.py"
@@ -64,6 +77,11 @@ def _vaka_anahtari(t: dict, js_adi: _JsAdlari, parametresiz: bool = True) -> str
     (parametresiz=True ise [1-2] gibi durum kimliği atılır). JS: sinif test dosyasının yoludur."""
     if "/" in t["sinif"]:
         return anahtar(t["sinif"], js_adi(t["sinif"], t["isim"]) if parametresiz else t["isim"])
+    if js_adi.csharp:
+        # C#: "StokTakip.Tests.DepoTests" + "Dus(adet: 1)" → tests/DepoTests.cs::DepoTests.Dus
+        dosya, zincir = js_adi.cs.get(t["sinif"]) or (f"tests/{t['sinif'].rsplit('.', 1)[-1]}.cs",
+                                                     t["sinif"].rsplit(".", 1)[-1].replace("+", "."))
+        return anahtar(dosya, f"{zincir}.{denetim_cs.vaka_adi(t['isim'], parametresiz)}")
     parcalar = t["sinif"].split(".")
     isim = re.sub(r"\[.*\]$", "", t["isim"]) if parametresiz else t["isim"]
     return anahtar(f"tests/{parcalar[0]}.py", "::".join(parcalar[1:] + [isim]))
@@ -78,7 +96,7 @@ def junit_sonuclari(testler: dict, dosyalar: dict[str, str] | None = None) -> tu
     js_adi = _JsAdlari(dosyalar)
     for t in testler["testler"]:
         if t.get("toplama") or not t.get("sinif"):
-            toplama.append({"dosya": _toplama_dosyasi(t.get("isim")), "mesaj": t["mesaj"]})
+            toplama.append({"dosya": _toplama_dosyasi(t.get("isim"), t.get("sinif")), "mesaj": t["mesaj"]})
             continue
         k = _vaka_anahtari(t, js_adi)
         onceki = sonuclar.get(k)
@@ -171,7 +189,9 @@ def _cagri_araliklari(kaynak: str, ad: str) -> list[tuple[int, int]]:
 
 def yardimcilarla(icerik: str, test_kaynagi: str | None, yol: str | None = None) -> str | None:
     """Testin çağırdığı, aynı dosyadaki yardımcı fonksiyonların kaynağını teste ekler (bir düzey).
-    Ör. yazi_olustur() içindeki client.post("/posts") böylece testin çağrısı sayılır. yol .py değilse JS."""
+    Ör. yazi_olustur() içindeki client.post("/posts") böylece testin çağrısı sayılır. yol .py değilse JS ya da C#."""
+    if yol is not None and yol.endswith(".cs"):
+        return denetim_cs.yardimcilarla(icerik, test_kaynagi, yol)
     if yol is not None and not yol.endswith(".py"):
         return denetim_js.yardimcilarla(icerik, test_kaynagi, yol)
     if not test_kaynagi:
@@ -254,7 +274,7 @@ def _ham_boyut(junit_kosusu: dict, kapsama_kosusu: dict) -> int:
 class Dogrulayici:
     def __init__(self, oturum: Oturum, harita: dict, calisma: Path | str):
         self.oturum, self.harita = oturum, harita
-        self.kosucu = "Jest" if harita.get("dil") == "js" else "pytest"
+        self.kosucu = {"js": "Jest", "csharp": "xUnit"}.get(harita.get("dil"), "pytest")
         self.calisma = Path(calisma)
         self.calisma.mkdir(parents=True, exist_ok=True)
         self._sayac = 0
@@ -292,6 +312,12 @@ class Dogrulayici:
                        "olasi_hata_gecen": [], "cozulmemis": {}, "kapsama": None, "geri_bildirim": "",
                        "standardizasyon": None, "eksik_birimler": []}
         if ilk["durum"] == "kurulum_hatasi":
+            return sonuc
+        if ilk["durum"] == "derleme_hatasi":
+            # C#: kullanıcının kendi kodu derlenmiyor; testlerle düzeltilemez, çalıştırma durur
+            derleme = ilk.get("derleme") or {}
+            hatalar = [f"{h.get('dosya')}({h.get('satir')}): {h.get('kod')}: {h.get('mesaj')}" for h in derleme.get("hatalar") or []]
+            sonuc["derleme_hatasi"] = "\n".join(hatalar[:10]) or (derleme.get("gunluk_sonu") or "")[-1500:]
             return sonuc
         testler = (ilk.get("ozet") or {}).get("testler")
         if testler is None:
