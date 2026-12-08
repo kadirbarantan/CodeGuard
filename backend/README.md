@@ -126,6 +126,7 @@ python araclar/gemini_dene.py                            # Gemini bağlantısı 
 python araclar/ajan_dene.py ornekler/blog-api            # Gemini ile (.env: GEMINI_API_KEY, GEMINI_MODEL)
 python araclar/ajan_dene.py ornekler/blog-api --tek-atis # K7 karşılaştırması: tek tur, geri bildirim ve düzeltme yok
 python araclar/ajan_dene.py ornekler/otopark --sahte     # JavaScript (Jest); dil package.json'dan anlaşılır (--dil js)
+python araclar/ajan_dene.py ornekler/stok-takip --sahte  # C# (xUnit); dil .csproj'dan anlaşılır (--dil csharp)
 ```
 
 - Gemini anahtarı: Google AI Studio → Get API key. `.env`'e `GEMINI_API_KEY=` satırı olarak yazılır; commit edilmez, kimseyle paylaşılmaz.
@@ -141,7 +142,7 @@ MOTOR=gercek
 - Gerekenler: Docker Desktop açık, sandbox imajı kurulu (yukarıda), `GEMINI_API_KEY` dolu.
 - Birim testi **Python** ve **JavaScript / TypeScript** projelerde (kod yükleme, GitHub ya da "Örnek projeyle dene"). C# ya da PHP, Kullanılabilirlik ya da Erişilebilirlik seçilirse test başlamaz, sitede "Bu seçim henüz desteklenmiyor: …" bildirimi çıkar. JS/TS için `codeguard-sandbox-js:2` imajı gerekir.
 - **Arayüz testi** `app/motor/arayuz/`'a bağlı (yalnızca Arayüz ya da Birim + Arayüz). Arayüz testi hazır olana kadar bu seçimler de "henüz desteklenmiyor" der. Birim + Arayüz'de önce birim, sonra arayüz çalışır; rapor tek parça olur.
-- Gemini anahtarı olmadan denemek için `AJAN_LLM=sahte`: yalnızca "Örnek projeyle dene" çalışır, yanıtlar `ornekler/sahte-ajan/<örnek>` senaryosundan gelir (Docker yine gerekir). Site şimdilik blog-api'yi gösterir; JS örneği API'den denenir (`"ornek": "otopark"`).
+- Gemini anahtarı olmadan denemek için `AJAN_LLM=sahte`: yalnızca "Örnek projeyle dene" çalışır, yanıtlar `ornekler/sahte-ajan/<örnek>` senaryosundan gelir (Docker yine gerekir). Site şimdilik blog-api'yi gösterir; JS ve C# örnekleri API'den denenir (`"ornek": "otopark"`, `"ornek": "stok-takip"`).
 - Aynı anda tek test çalışır; ikinci test "Sıra" adımıyla bekler.
 - Her çalıştırmanın ajan çıktıları `yuklemeler/<runId>/` altında: `sonuc.json` (ölçüm için), istemler, sandbox çıktıları.
 - Testler bitince İçgörü Ajanı tek istekle kodu yorumlar ve testlerin ulaşamadığı satırları açıklar (Kod Yorumu ve Kod sekmeleri). Yanıt alınamazsa rapor kodun belge metinleriyle kalır.
@@ -171,7 +172,7 @@ araclar/
 ├── arayuz_dene.py     bir sitede Keşif'i ve (verilirse) Playwright testlerini çalıştırır; etkileşim kapsamını yazar
 ├── arayuz_ajan_dene.py  UI ajanlarını bir sitede çalıştırır (--sahte: anahtarsız), bilinen hatalarla karşılaştırır
 └── gemini_dene.py     Gemini anahtarını ve bağlantısını dener
-ornekler/              hataları önceden bilinen örnek projeler (blog-api, otopark; Arayüz için gorev-panosu), referans testleri, bilinen hata listesi, sahte ajan senaryosu
+ornekler/              hataları önceden bilinen örnek projeler (blog-api, otopark, stok-takip; Arayüz için gorev-panosu), referans testleri, bilinen hata listesi, sahte ajan senaryosu
 sandbox/               sandbox imajları (python/ ve js/: Dockerfile, araçlar, kapsayıcı içi betik; playwright/: Arayüz testi imajı,
                        Keşif ve test betiği, pytest eklentisi codeguard_ui.py, öğe anahtarı betiği anahtar.js)
 app/
