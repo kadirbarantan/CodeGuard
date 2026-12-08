@@ -1,0 +1,9 @@
+{
+    "description": "CodeGuard PHP sandbox'ının test araçları (imaja kurulur). Sürümler burada sabittir.",
+    "require": {
+        "phpunit/phpunit": "^11.5"
+    },
+    "config": {
+        "sort-packages": true
+    }
+}

@@ -1,15 +1,17 @@
 """Sandbox çalıştırıcısı: Doğrulayıcı'nın testleri çalıştırdığı yer (K5, K6, K9; belge 18 adım 7).
 
 Kullanıcının kodu bu makinede hiç çalışmaz. Her çalıştırmada seçilen dilin imajından (`codeguard-sandbox-python`,
-`codeguard-sandbox-js`, `codeguard-sandbox-csharp`) geçici bir kapsayıcı açılır, iş bitince silinir. İmajların
-içindeki betikler: sandbox/python/calistir.py, sandbox/js/calistir.js ve sandbox/csharp/calistirici. Dile özgü
+`codeguard-sandbox-js`, `codeguard-sandbox-csharp`, `codeguard-sandbox-php`) geçici bir kapsayıcı açılır, iş bitince
+silinir. İmajların içindeki betikler: sandbox/python/calistir.py, sandbox/js/calistir.js, sandbox/csharp/calistirici
+ve sandbox/php/calistir.php. Dile özgü
 olanlar (imaj, bağımlılık dosyası, paket önbelleği, bağlama düzeni) `DILLER`'dedir; kurallar ve çıktı sözleşmesi
 her dilde aynıdır.
 
 İki aşama:
 1. Kurulum (projenin bağımlılıkları için bir kez): paketler bir Docker hacmine kurulur. Ağ yalnızca bu
    aşamada açıktır; paketlerin kendi kurulum kodu çalışmaz (Python: yalnızca hazır paket/wheel; JS: npm
-   --ignore-scripts; C#: csproj yalnızca okunur, paketler sade bir projeyle indirilir).
+   --ignore-scripts; C#: csproj yalnızca okunur, paketler sade bir projeyle indirilir; PHP: composer
+   --no-scripts --no-plugins).
 2. Test (her tur): ağ kapalı; CPU, bellek, süreç sayısı ve süre sınırlı; kök dosya sistemi, kaynak kod
    ve testler salt okunur; root olmayan kullanıcı; Linux yetkileri (capabilities) kapalı.
    C#'ta test aşaması iki kapsayıcıdır: önce derleme (kullanıcının projesinin kopyası ve testler derlenir), sonra
@@ -63,6 +65,9 @@ DILLER = {
     # önbelleği yok: kurulumda kullanıcının MSBuild kodu çalışmasa da başka bir çalıştırmanın paketlerine
     # dokunabilecek bir yol bırakılmasın (test araçları imajın içinde, ağsız okunur).
     "csharp": Dil("csharp", "codeguard-sandbox-csharp:2", "sandbox/csharp", (), None, None, her_zaman_kurulum=True),
+    # PHP: Python'daki düzen (/kaynak, /testler, /bagimliliklar); Composer betikleri ve eklentileri çalışmaz
+    "php": Dil("php", "codeguard-sandbox-php:1", "sandbox/php", ("composer.json",),
+               "codeguard-composer-onbellek", "/home/sandbox/.composer-cache"),
 }
 IMAJ = DILLER["python"].imaj  # eski adlar (Python)
 IMAJ_KLASORU = DILLER["python"].klasor
@@ -254,7 +259,7 @@ class Oturum:
             sonuc = oturum.test(test_klasoru)  # test aşaması (her tur)
 
     Bağımlılıklar çalıştırmaya özel bir Docker hacmindedir; oturum kapanınca hacim silinir.
-    dil: "python" (varsayılan), "js" (JS/TS) ya da "csharp". İmaj verilmezse dilin imajı kullanılır.
+    dil: "python" (varsayılan), "js" (JS/TS), "csharp" ya da "php". İmaj verilmezse dilin imajı kullanılır.
     """
 
     def __init__(self, kaynak: Path | str, *, sinirlar: Sinirlar | None = None, imaj: str | None = None,
@@ -337,7 +342,8 @@ class Oturum:
                 _bagla(cikti, "/cikti", salt_okunur=False),
                 _hacim(self.hacim, "/bagimliliklar", salt_okunur=True),
             ]
-            ortam["PYTHONPATH"] = "/kaynak:/bagimliliklar"
+            if self.dil.ad == "python":
+                ortam["PYTHONPATH"] = "/kaynak:/bagimliliklar"
         test = _kapsayici_calistir(
             self.istemci, self.imaj, "test",
             mounts=mounts,

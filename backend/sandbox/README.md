@@ -12,7 +12,7 @@ Kullanıcının kodu backend'in çalıştığı makinede **hiç çalışmaz** (K
 | Süre: test başına 10 sn, test aşaması toplam 60 sn | Takılan test bütün sistemi bekletmesin |
 | Kurulumda yalnızca hazır paket (Python: wheel; JS: `npm --ignore-scripts`; C#: csproj yalnızca okunur) | Paketlerin ya da projenin kendi kurulum kodu (`setup.py`, `postinstall`, MSBuild hedefleri) ağ açıkken çalışmasın |
 
-Kurallar kapsayıcı başlatılırken `app/motor/sandbox.py` tarafından uygulanır. Her dilin imajı ayrı bir klasördedir: `python/`, `js/` (JS/TS) ve `csharp/`. Hepsi aynı çıktıyı üretir (`junit.xml`, `kapsama.xml`, `durum.json`); backend'deki Standardizasyon Katmanı dilden bağımsız okur. JS imajı ayrıca `kapsama.json`'ı (istanbul'un dal ayrıntısı) yazar: hangi dal yolunun hiç denenmediği buradan okunur (Python'da Cobertura'nın `missing-branches`'ı).
+Kurallar kapsayıcı başlatılırken `app/motor/sandbox.py` tarafından uygulanır. Her dilin imajı ayrı bir klasördedir: `python/`, `js/` (JS/TS), `csharp/` ve `php/`. Hepsi aynı çıktıyı üretir (`junit.xml`, `kapsama.xml`, `durum.json`); backend'deki Standardizasyon Katmanı dilden bağımsız okur. JS imajı ayrıca `kapsama.json`'ı (istanbul'un dal ayrıntısı) yazar: hangi dal yolunun hiç denenmediği buradan okunur (Python'da Cobertura'nın `missing-branches`'ı).
 
 ## İmaj nedir, kapsayıcı nedir?
 
@@ -27,6 +27,7 @@ Kurallar kapsayıcı başlatılırken `app/motor/sandbox.py` tarafından uygulan
 docker build -t codeguard-sandbox-python:1 sandbox/python
 docker build -t codeguard-sandbox-js:2 sandbox/js
 docker build -t codeguard-sandbox-csharp:2 sandbox/csharp
+docker build -t codeguard-sandbox-php:1 sandbox/php
 ```
 
 İmajın klasöründeki bir dosya (`araclar.txt`, `araclar/package-lock.json`, `calistir.py`, `calistir.js`, `junit-raporcu.js`) değişirse imaj yeniden kurulur. Araç sürümleri ya da çıktı sözleşmesi değişirse etiket artırılır ve `app/motor/sandbox.py`'deki `DILLER` güncellenir. JS imajı 02.12'de `:2` oldu (`kapsama.json` eklendi); `:1` kurulduysa `:2` yeniden kurulur, `npm ci` katmanı önbellekten geldiği için kısa sürer.
@@ -68,6 +69,17 @@ docker build -t codeguard-sandbox-csharp:2 sandbox/csharp
 - **Ev klasörü:** kök dosya sistemi salt okunur olduğundan `dotnet` ve NuGet'in ayar klasörü kurulum ve derlemede `/calisma/.ev`, testte `/tmp/ev`'dir.
 - **Desteklenmeyenler (şimdilik):** NUnit/MSTest ile yazılmış testler (ajan xUnit yazar), .NET Framework (net48) ve Windows'a özgü projeler, özel NuGet kaynakları, `internal` üyeler (`InternalsVisibleTo` test projesinin adını, `CodeGuard.Testler`'i, içermiyorsa).
 
+## PHP imajı (`php/`)
+
+- **Araçlar:** PHP 8.3, PHPUnit 11 (`php/araclar/composer.json`; imaj kurulurken indirilir, sandbox'ta ağsız okunur), pcov (satır kapsaması), pcntl (test başına süre sınırı için), Composer.
+- **Kapsayıcının içindeki betik** PHP ile yazıldı (`php/calistir.php`); Python'daki `calistir.py`'nin karşılığı, klasör düzeni de aynı (`/kaynak`, `/testler`, `/bagimliliklar`, `/cikti`).
+- **Kurulum:** projede `composer.json` varsa ve dış paket istiyorsa `composer install --no-dev --no-scripts --no-plugins` (JS'teki `--ignore-scripts` karşılığı). Sade bir composer.json yazılır: yalnızca `require`, `repositories`, kararlılık ayarları; betikler, eklentiler, `config` ve kullanıcının `autoload`'u alınmaz. Paketler `/bagimliliklar/vendor`'a, Composer önbelleği paylaşılan hacme.
+- **Projenin sınıfları (`php/bootstrap.php`):** PHPUnit'ten önce yüklenir. `/kaynak` taranır, her `class` / `interface` / `trait` / `enum` için bir sınıf haritası çıkar (PSR-4 olsun olmasın, composer.json olsun olmasın); yalnızca fonksiyon tanımlayan dosyalar (üst düzeyde çalışan kod yoksa) ve composer.json'daki `autoload.files` önceden yüklenir. `index.php` gibi giriş noktaları yüklenmez.
+- **Test:** `/testler/*Test.php`. Önce her dosya ayrı bir süreçte yüklenip denenir (sözdizimi, olmayan sınıftan türeme): yüklenemeyen dosya dışarıda bırakılır, "collection failure" olarak raporlanır, diğer testler çalışır.
+- **Çıktılar:** `junit.xml` (PHPUnit'in JUnit'i sadeleştirilir: her vaka `<failure message>`; ileti PHPUnit'in açıklaması ya da `InvalidArgumentException: …` biçiminde istisna; sınıf adı noktalı tam ad; data provider durumları `testX with data set #1`), `kapsama.xml` (Cobertura; dosya başına tek kayıt, yollar proje köküne göre, `vendor/` ve `tests/` hariç), `durum.json`.
+- **Dal kapsaması yok:** pcov yalnızca satır ölçer; `kapsama.xml`'de `branches-valid="0"` ve Standardizasyon Katmanı dal oranını "yok" (`None`) sayar (0 değil).
+- **Süre:** test başına 10 sn (PHPUnit `enforceTimeLimit`, php-invoker). Süreye takılan test "kaldı" sayılır (PHPUnit 10+ bunu yalnızca "riskli" sayar; betik düzeltir).
+
 ## Denemek
 
 ```
@@ -86,7 +98,11 @@ python araclar/sandbox_dene.py sandbox/js/guvenlik-testleri sandbox/js/guvenlik-
 python araclar/sandbox_dene.py ornekler/otopark ornekler/otopark-referans-testler --geri-bildirim
 ```
 
-`--dil` verilmezse test klasöründe `.cs` dosyası varsa C#, `*.test.js` / `*.test.ts` varsa JS seçilir. C# güvenlik testlerinin (ilk satır) 9'u da geçmeli, kapsama %100 olmalı.
+```
+python araclar/sandbox_dene.py sandbox/php/guvenlik-testleri/proje sandbox/php/guvenlik-testleri/testler --dil php
+```
+
+`--dil` verilmezse test klasöründe `.cs` dosyası varsa C#, `.php` varsa PHP, `*.test.js` / `*.test.ts` varsa JS seçilir. C# güvenlik testlerinin (ilk satır) 9'u da geçmeli, kapsama %100 olmalı. PHP güvenlik testlerinin 9'u da geçmeli, kapsama %100 (dal ölçülmez).
 
 ## Klasörler
 
@@ -108,4 +124,10 @@ sandbox/
     ├── araclar/              test projesi şablonu (xUnit, coverlet sürümleri sabit) ve VSTest ayarları
     ├── calistirici/          kapsayıcının içinde çalışan betik (C#; kurulum, derleme ve test kipleri)
     └── guvenlik-testleri/    proje/ (en küçük C# projesi) ve testler/ (sandbox kurallarını doğrulayan testler)
+└── php/
+    ├── Dockerfile            imaj tarifi (PHP 8.3, pcov, pcntl, Composer)
+    ├── araclar/composer.json imajdaki test araçları (PHPUnit 11)
+    ├── calistir.php          kapsayıcının içinde çalışan betik (kurulum ve test kipleri)
+    ├── bootstrap.php         PHPUnit'ten önce: projenin sınıf haritası ve fonksiyon dosyaları
+    └── guvenlik-testleri/    proje/ (en küçük PHP projesi) ve testler/ (sandbox kurallarını doğrulayan testler)
 ```

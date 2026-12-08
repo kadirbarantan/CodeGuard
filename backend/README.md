@@ -88,6 +88,15 @@ python araclar/sandbox_dene.py sandbox/csharp/guvenlik-testleri/proje sandbox/cs
 
 Güvenlik testlerinin 9'u da geçmeli, kapsama %100 olmalı.
 
+PHP imajı (PHP 8.3, PHPUnit 11, pcov; satır kapsaması, dal ölçülmez):
+
+```bash
+docker build -t codeguard-sandbox-php:1 sandbox/php      # imajı kur (bir kez)
+python araclar/sandbox_dene.py sandbox/php/guvenlik-testleri/proje sandbox/php/guvenlik-testleri/testler --dil php
+```
+
+Güvenlik testlerinin 9'u da geçmeli, kapsama %100 olmalı.
+
 ## Arayüz testi: sandbox ve UI ajanları (Faz 5, belge 33 ve 36)
 Keşif ve Arayüz (E2E) testleri ayrı bir imajda çalışır: Python + Playwright + Chromium (~1 GB, D diskindeki Docker verisine).
 ```
