@@ -1,0 +1,41 @@
+{
+  "proje": "kargo-takip",
+  "aciklama": "ornekler/README.md'deki kargo-takip bilinen hata tablosunun makine okunur hâli. Ajana gösterilmez; araclar/ajan_dene.py yakalanan hataları saymak için okur (K7). PHP birim ajanının geliştirme projesidir; değerlendirmede kullanılmaz.",
+  "hatalar": [
+    {
+      "no": 1,
+      "dosya": "src/Desi.php",
+      "satir": 22,
+      "birim": "src/Desi.php::Desi.hesapla",
+      "ozet": "Desi yukarı değil en yakın 0,5'e yuvarlanıyor (2,1 → 2,5 yerine 2; ceil yerine round)."
+    },
+    {
+      "no": 2,
+      "dosya": "src/UcretTarifesi.php",
+      "satir": 31,
+      "birim": "src/UcretTarifesi.php::UcretTarifesi.ucret",
+      "ozet": "Başlamış desi sayılmıyor (2,5 desi yakın bölge 79 TL yerine 67 TL; ceil yerine floor)."
+    },
+    {
+      "no": 3,
+      "dosya": "src/TakipNumarasi.php",
+      "satir": 16,
+      "birim": "src/TakipNumarasi.php::TakipNumarasi.gecerliMi",
+      "ozet": "Küçük harfli \"tr\" öneki geçersiz sayılıyor (düzenli ifadede i bayrağı yok)."
+    },
+    {
+      "no": 4,
+      "dosya": "src/Gonderi.php",
+      "satir": 50,
+      "birim": "src/Gonderi.php::Gonderi.iptal",
+      "ozet": "Dağıtımdaki gönderi iptal edilebiliyor (izin verilen durumlarda dagitimda da var)."
+    },
+    {
+      "no": 5,
+      "dosya": "src/fonksiyonlar.php",
+      "satir": 23,
+      "birim": "src/fonksiyonlar.php::teslimTarihi",
+      "ozet": "Cumartesi iş günü sayılıyor (cuma + 1 iş günü pazartesi yerine cumartesi; <= 6 yerine <= 5)."
+    }
+  ]
+}

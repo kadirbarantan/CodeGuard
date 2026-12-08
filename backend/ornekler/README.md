@@ -55,6 +55,25 @@ Makine okunur hâli `stok-takip-bilinen-hatalar.json`. Referans testler (`stok-t
 python araclar/sandbox_dene.py ornekler/stok-takip ornekler/stok-takip-referans-testler --dil csharp
 ```
 
+## kargo-takip (PHP 8.2+, Composer / PSR-4; PHPUnit)
+
+PHP birim ajanının geliştirme (ayarlama) projesi; değerlendirmede kullanılmaz. `composer.json` (dış paket yok, PSR-4 + `autoload.files`), 4 sınıf ve bir fonksiyon dosyası; davranışlar PHPDoc (`/** */`) belgelerinde.
+
+### Bilinen hatalar
+| # | Yer | Hata |
+|---|---|---|
+| 1 | `src/Desi.php:22` `Desi::hesapla` | Desi yukarı değil en yakına yuvarlanıyor (2,1 → 2). |
+| 2 | `src/UcretTarifesi.php:31` `UcretTarifesi::ucret` | Başlamış desi sayılmıyor (2,5 desi: 79 yerine 67 TL). |
+| 3 | `src/TakipNumarasi.php:16` `TakipNumarasi::gecerliMi` | Küçük harfli "tr" öneki geçersiz sayılıyor. |
+| 4 | `src/Gonderi.php:50` `Gonderi::iptal` | Dağıtımdaki gönderi iptal edilebiliyor. |
+| 5 | `src/fonksiyonlar.php:23` `teslimTarihi()` | Cumartesi iş günü sayılıyor. |
+
+Makine okunur hâli `kargo-takip-bilinen-hatalar.json` (birim adları `src/Desi.php::Desi.hesapla`, fonksiyon `src/fonksiyonlar.php::teslimTarihi`). Referans testler (`kargo-takip-referans-testler/`, PHPUnit): 25 test, yalnızca bu 5 hatanın testleri kalmalı; kapsama satır %100 (dal ölçülmez).
+
+```
+python araclar/sandbox_dene.py ornekler/kargo-takip ornekler/kargo-takip-referans-testler --dil php
+```
+
 ## blog-api (Python, FastAPI)
 
 Yazılar ve kullanıcılar bellekte tutulan küçük bir blog servisi. Hatalar, fonksiyonların belge metninde (docstring) yazan davranış ile kodun gerçek davranışı arasındaki farklardır. Ajan da "beklenen davranışı" buradan çıkarmak zorunda: tezdeki "oracle sorunu".
