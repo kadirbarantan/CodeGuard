@@ -36,6 +36,25 @@ python araclar/sandbox_dene.py ornekler/otopark ornekler/otopark-referans-testle
 python araclar/ajan_dene.py ornekler/otopark --sahte
 ```
 
+## stok-takip (C#, .NET 8; xUnit)
+
+C# birim ajanının geliştirme (ayarlama) projesi; değerlendirmede kullanılmaz. `.csproj` + 5 sınıf, davranışlar `///` belgelerinde.
+
+### Bilinen hatalar
+| # | Yer | Hata |
+|---|---|---|
+| 1 | `Barkod.cs:23` `Barkod.GecerliMi` | Kontrol basamağı 0 olan geçerli barkod reddediliyor (mod 10 alınmıyor). |
+| 2 | `Depo.cs:34` `Depo.Dus` | Stoğun tamamı düşülemiyor (`>=` yerine `>`). |
+| 3 | `FiyatHesaplayici.cs:16` `KdvDahil` | Yarım kuruş çifte yuvarlanıyor (0,625 → 0,62). |
+| 4 | `IndirimKurali.cs:14` `IndirimYuzdesi` | Tam 50 adette %10 yerine %5. |
+| 5 | `SonKullanma.cs:7` `SatilabilirMi` | Son kullanma günü satılamıyor. |
+
+Makine okunur hâli `stok-takip-bilinen-hatalar.json`. Referans testler (`stok-takip-referans-testler/`, xUnit): yalnızca bu 5 hatanın testleri kalmalı.
+
+```
+python araclar/sandbox_dene.py ornekler/stok-takip ornekler/stok-takip-referans-testler --dil csharp
+```
+
 ## blog-api (Python, FastAPI)
 
 Yazılar ve kullanıcılar bellekte tutulan küçük bir blog servisi. Hatalar, fonksiyonların belge metninde (docstring) yazan davranış ile kodun gerçek davranışı arasındaki farklardır. Ajan da "beklenen davranışı" buradan çıkarmak zorunda: tezdeki "oracle sorunu".

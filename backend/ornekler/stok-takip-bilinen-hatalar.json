@@ -1,0 +1,11 @@
+{
+  "proje": "stok-takip",
+  "aciklama": "ornekler/README.md'deki stok-takip bilinen hata tablosunun makine okunur hâli. Ajana gösterilmez; araclar/ajan_dene.py yakalanan hataları saymak için okur (K7). C# birim ajanının geliştirme projesidir; değerlendirmede kullanılmaz.",
+  "hatalar": [
+    {"no": 1, "dosya": "Barkod.cs", "satir": 23, "birim": "Barkod.cs::Barkod.GecerliMi", "ozet": "Kontrol basamağı 0 olması gereken geçerli barkodlar reddediliyor (10 - toplam % 10, mod 10 alınmıyor)."},
+    {"no": 2, "dosya": "Depo.cs", "satir": 34, "birim": "Depo.cs::Depo.Dus", "ozet": "Stoğun tamamı düşülemiyor; adet stoka eşitse InvalidOperationException (>= yerine > olmalı)."},
+    {"no": 3, "dosya": "FiyatHesaplayici.cs", "satir": 16, "birim": "FiyatHesaplayici.cs::FiyatHesaplayici.KdvDahil", "ozet": "Yarım kuruş yukarı değil çifte yuvarlanıyor (0,625 → 0,62; MidpointRounding.AwayFromZero yok)."},
+    {"no": 4, "dosya": "IndirimKurali.cs", "satir": 14, "birim": "IndirimKurali.cs::IndirimKurali.IndirimYuzdesi", "ozet": "Tam 50 adette %10 yerine %5 indirim (> yerine >= olmalı)."},
+    {"no": 5, "dosya": "SonKullanma.cs", "satir": 7, "birim": "SonKullanma.cs::SonKullanma.SatilabilirMi", "ozet": "Son kullanma günü satılamıyor (< yerine <= olmalı)."}
+  ]
+}

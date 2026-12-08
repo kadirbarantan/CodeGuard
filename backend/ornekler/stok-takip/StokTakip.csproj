@@ -1,0 +1,9 @@
+<!-- C# birim ajanının geliştirme (ayarlama) projesi; değerlendirmede kullanılmaz. Bilinen hatalar: ../README.md -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>StokTakip</RootNamespace>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+</Project>
