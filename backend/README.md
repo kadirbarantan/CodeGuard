@@ -144,6 +144,17 @@ python araclar/ajan_dene.py ornekler/kargo-takip --sahte # PHP (PHPUnit); dil co
 - Ücretsiz katmanda gönderilen kod Google ürünlerini geliştirmek için kullanılabilir; yalnızca örnek ya da açık kaynak kodla dene.
 - Çıktılar `ajan-ciktilari/<tarih-saat>-<proje>/` altında: son testler, `sonuc.json`, model çağrılarının günlüğü, istemler ve sandbox'ın ham çıktıları (GitHub'a gönderilmez).
 
+**Ölçüm (K7, `araclar/olcum.py`):** değerlendirme projelerinde (`ornekler/degerlendirme/<proje>/` + `<proje>-bilinen-hatalar.json`) ajanı döngü ve tek atış kiplerinde 3'er kez çalıştırır, sonuçları toplar. Kaldığı yerden devam eder (aynı komut yeniden çalıştırılır).
+
+```bash
+python araclar/olcum.py --tekrar 1          # önce her proje × kip bir kez
+python araclar/olcum.py                     # 3 tekrara tamamla
+python araclar/olcum.py --yeniden-eksik     # model hatasıyla (kota, 503) yarıda kalanları yeniden çalıştır
+python araclar/olcum.py --klasor ornekler --sahte --tekrar 1 --cikti olcum-sonuclari/deneme  # kota harcamadan dene
+```
+
+Çıktılar `olcum-sonuclari/k7/` altında (GitHub'a gönderilmez): `olcum.csv` (her çalıştırma bir satır), `ozet.md` (proje × kip, dil ve genel ortalamalar), `elle-inceleme.md` (bilinen listede olmayan ve belirsiz Olası Hatalar; tezdeki son sayım için elle sınıflandırılır).
+
 ### Siteyi gerçek motorla çalıştırmak (Faz 4 adım 11)
 Varsayılan olarak site sahte motorla çalışır (örnek verilerle). Gerçek ajan için `.env`'e şunu ekle ve uvicorn'u yeniden başlat:
 ```
