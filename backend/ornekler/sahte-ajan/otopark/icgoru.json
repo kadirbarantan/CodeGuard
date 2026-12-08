@@ -1,0 +1,32 @@
+{
+  "project_summary": "otopark, bir otoparkın araç giriş-çıkışını ve park ücretini hesaplayan küçük bir Node.js kütüphanesi (CommonJS). Otopark sınıfı kapasiteyi ve içerideki araçları bellekte tutar; ücret, abonelik indirimi, plaka biçimi ve süre hesabı ayrı modüllerde.",
+  "files": [
+    {"path": "src/otopark.js", "summary": "Otopark sınıfı: kapasite denetimi, araç girişi ve çıkışı, çıkışta ücret hesabı ve sayımlar."},
+    {"path": "src/tarife.js", "summary": "Araç türüne göre saatlik ücret ve ücretsiz süre, günlük tavan ve gece indirimiyle park ücreti."},
+    {"path": "src/abonelik.js", "summary": "Abonelik türüne göre indirim oranı ve indirimli ücret."},
+    {"path": "src/plaka.js", "summary": "Plakayı tek biçime getiren ve Türk plakası biçimini denetleyen yardımcılar."},
+    {"path": "src/zaman.js", "summary": "İki an arasındaki süreyi dakika olarak hesaplayan ve gece saatini belirleyen yardımcılar."}
+  ],
+  "units": [
+    {"unit": "src/otopark.js::Otopark.constructor", "description": "Kapasiteyi denetleyip saklar ve içerideki araçlar için boş bir harita oluşturur; pozitif tam sayı olmayan kapasitede RangeError fırlatır."},
+    {"unit": "src/otopark.js::Otopark.aracGir", "description": "Plakayı denetleyip tek biçime getirir, aynı plakayı ikinci kez almaz ve aracı giriş anı ve türüyle kaydeder. Belge otopark doluyken false döneceğini söylüyor; kod ise araç sayısı kapasiteyi aştığında false döndürüyor, yani bir araç fazla alıyor.", "risk_reason": "Kapasite denetimindeki karşılaştırma hatalı; dolu otoparka bir araç daha giriyor ve boş yer sayısı negatife düşüyor.", "raise_risk": true},
+    {"unit": "src/otopark.js::Otopark.aracCik", "description": "Aracın kaydını bulur, giriş ve çıkış arasındaki süreden ücreti hesaplar (gece girdiyse gece tarifesiyle) ve aracı çıkarır. Belge plakanın girişteki gibi tek biçime getirildiğini söylüyor; kod plakayı düzeltmeden aradığı için boşluklu ya da küçük harfli plakada araç bulunamıyor.", "risk_reason": "Girişte düzeltilen plaka çıkışta düzeltilmiyor; aynı plakayla giren araç çıkamıyor."},
+    {"unit": "src/otopark.js::Otopark.bosYer", "description": "Kapasiteden içerideki araç sayısını çıkararak boş yer sayısını döndürür."},
+    {"unit": "src/otopark.js::Otopark.turSayisi", "description": "İçerideki araçları dolaşıp verilen türdekileri sayar; tür verilmezse bütün araçları sayar."},
+    {"unit": "src/otopark.js::Otopark.icerdekiler", "description": "İçerideki araçların plakalarını alfabetik sırayla döndürür."},
+    {"unit": "src/tarife.js::saatlikUcret", "description": "Araç türünün saatlik ücretini tablodan okur; tabloda olmayan türde TypeError fırlatır."},
+    {"unit": "src/tarife.js::ucretHesapla", "description": "Süreyi denetler, ücretsiz süreyi uygular, kalan süreyi başlamış saatlere çevirir ve her gün için en fazla 8 saatlik ücret alır; gece girişinde %25 indirim yapar. Belge 15 dakikanın da ücretsiz olduğunu söylüyor; kod yalnızca 15 dakikanın altını ücretsiz sayıyor.", "risk_reason": "Sınır değer karşılaştırması (< yerine <=) belgeden sapıyor; tam 15 dakikada ücret alınıyor."},
+    {"unit": "src/abonelik.js::indirimOrani", "description": "Abonelik türünü switch ile indirim oranına çevirir; bilinmeyen türde RangeError fırlatır."},
+    {"unit": "src/abonelik.js::indirimliUcret", "description": "Negatif ücreti reddeder ve abonelik indirimini uygular. Belge sonucun kuruşa yuvarlandığını söylüyor; kod Math.round ile tam liraya yuvarlıyor."},
+    {"unit": "src/plaka.js::plakaDuzelt", "description": "Plakadaki boşlukları siler ve harfleri büyütür; metin olmayan değerde TypeError fırlatır."},
+    {"unit": "src/plaka.js::plakaGecerliMi", "description": "Plakayı düzeltip il kodu, harf ve rakam biçimini düzenli ifadeyle denetler. Belge il kodunun 01–81 arasında olduğunu söylüyor; kod 81'i geçersiz sayıyor."},
+    {"unit": "src/zaman.js::dakikaFarki", "description": "Tarihleri okur, okunamayan tarihte TypeError, çıkış girişten önceyse RangeError fırlatır; farkı başlamış dakikaya yukarı yuvarlar."},
+    {"unit": "src/zaman.js::geceMi", "description": "Yerel saate göre 22.00 ile 07.00 arasını gece sayar."}
+  ],
+  "insights": [
+    {"file": "src/otopark.js", "line": 41, "text": "Koşul araç sayısı kapasiteyi aştığında doğru olduğu için bu satıra ancak kapasiteden bir fazla araç içerideyken ulaşılır; testler en fazla kapasite + 1 araçla denedi. Kapasitesi 2 olan otoparka dördüncü aracı sokmaya çalışan bir test bu yolu çalıştırır."},
+    {"file": "src/otopark.js", "line": 32, "text": "Testler giriş anını her seferinde açıkça verdi; zaman verilmeden yapılan çağrıda varsayılan new Date() kullanılır. jest.useFakeTimers ve jest.setSystemTime ile saati sabitleyip aracGir'i iki argümanla çağıran bir test bu yolu çalıştırır."},
+    {"file": "src/otopark.js", "line": 56, "text": "Çıkış anı da her testte açıkça verildi. Saati jest.setSystemTime ile sabitleyip aracCik'i yalnızca plakayla çağıran bir test varsayılan çıkış anını kullanır."},
+    {"file": "src/otopark.js", "line": 84, "text": "turSayisi hep içeride bulunan bir türle ya da türsüz çağrıldı; sayılmayan araç hiç olmadı. Farklı türde iki araç varken yalnızca birinin türüyle sayan bir test koşulun yanlış olduğu yolu çalıştırır."}
+  ]
+}

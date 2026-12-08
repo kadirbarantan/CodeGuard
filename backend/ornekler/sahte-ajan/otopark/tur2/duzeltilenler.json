@@ -1,0 +1,3 @@
+[
+  {"test": "ucretHesapla › 15 dakika → 0 TL", "reason": "Tablodaki 15 dakika durumu kod hatasını gösteriyor; tablonun geri kalanı kapsamaya sayılsın diye bu durum ayrı bir teste alındı ve Olası Hata olarak işaretlendi."}
+]

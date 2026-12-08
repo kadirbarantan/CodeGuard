@@ -1,11 +1,14 @@
 """Sandbox çalıştırıcısı: Doğrulayıcı'nın testleri çalıştırdığı yer (K5, K6, K9; belge 18 adım 7).
 
-Kullanıcının kodu bu makinede hiç çalışmaz. Her çalıştırmada `codeguard-sandbox-python` imajından
-geçici bir kapsayıcı açılır, iş bitince silinir. İmajın içindeki betik: sandbox/python/calistir.py.
+Kullanıcının kodu bu makinede hiç çalışmaz. Her çalıştırmada seçilen dilin imajından (`codeguard-sandbox-python`,
+`codeguard-sandbox-js`) geçici bir kapsayıcı açılır, iş bitince silinir. İmajların içindeki betikler:
+sandbox/python/calistir.py ve sandbox/js/calistir.js. Dile özgü olanlar (imaj, bağımlılık dosyası, paket
+önbelleği, bağlama düzeni) `DILLER`'dedir; kurallar ve çıktı sözleşmesi her dilde aynıdır.
 
 İki aşama:
-1. Kurulum (projenin bağımlılıkları için bir kez): paketler bir Docker hacmine kurulur.
-   Ağ yalnızca bu aşamada açıktır ve yalnızca hazır paket (wheel) kurulur.
+1. Kurulum (projenin bağımlılıkları için bir kez): paketler bir Docker hacmine kurulur. Ağ yalnızca bu
+   aşamada açıktır; paketlerin kendi kurulum kodu çalışmaz (Python: yalnızca hazır paket/wheel; JS: npm
+   --ignore-scripts).
 2. Test (her tur): ağ kapalı; CPU, bellek, süreç sayısı ve süre sınırlı; kök dosya sistemi, kaynak kod
    ve testler salt okunur; root olmayan kullanıcı; Linux yetkileri (capabilities) kapalı.
 
@@ -15,6 +18,7 @@ Birim ajanının Doğrulayıcısı (Faz 4, app/motor/birim) `Oturum` ile kurulum
 from __future__ import annotations
 
 import os
+import shutil
 import tempfile
 import time
 import uuid
@@ -26,12 +30,34 @@ from docker.errors import DockerException, ImageNotFound, NotFound
 from docker.types import Mount
 
 from app.analiz.standart import ozetle
+from app.calistirma.yukleme import HARIC
 
-IMAJ = "codeguard-sandbox-python:1"
-IMAJ_KLASORU = "sandbox/python"
-PIP_ONBELLEK_HACMI = "codeguard-pip-onbellek"  # indirilen paketler çalıştırmalar arasında paylaşılır (K5)
 KULLANICI = "1000:1000"
 GUNLUK_SONU = 4000  # sonuca eklenen günlüğün en fazla karakteri
+
+
+@dataclass(frozen=True)
+class Dil:
+    """Bir dilin sandbox ayarları. Paket önbelleği hacmi çalıştırmalar arasında paylaşılır (K5)."""
+
+    ad: str
+    imaj: str
+    klasor: str  # imajın tarifi (backend klasörüne göre)
+    bagimlilik_dosyalari: tuple[str, ...]  # biri varsa kurulum aşaması çalışır
+    onbellek_hacmi: str
+    onbellek_yolu: str  # kapsayıcıda paket yöneticisinin önbellek klasörü
+
+
+DILLER = {
+    "python": Dil("python", "codeguard-sandbox-python:1", "sandbox/python", ("requirements.txt", "pyproject.toml"),
+                  "codeguard-pip-onbellek", "/home/sandbox/.cache/pip"),
+    # JS/TS: testler projenin içindeymiş gibi bağlanır (/proje/tests), node_modules /proje/node_modules'tadır
+    "js": Dil("js", "codeguard-sandbox-js:2", "sandbox/js", ("package.json",),
+              "codeguard-npm-onbellek", "/home/sandbox/.npm"),
+}
+IMAJ = DILLER["python"].imaj  # eski adlar (Python)
+IMAJ_KLASORU = DILLER["python"].klasor
+PIP_ONBELLEK_HACMI = DILLER["python"].onbellek_hacmi
 
 
 @dataclass
@@ -59,24 +85,31 @@ def _istemci() -> docker.DockerClient:
     return istemci
 
 
-def _imaj_kontrol(istemci: docker.DockerClient, imaj: str) -> None:
+def dil_ayari(dil: str) -> Dil:
+    if dil not in DILLER:
+        raise SandboxHatasi(f"Bu dil için sandbox yok: {dil} (var olanlar: {', '.join(DILLER)}).")
+    return DILLER[dil]
+
+
+def _imaj_kontrol(istemci: docker.DockerClient, imaj: str, klasor: str = IMAJ_KLASORU) -> None:
     try:
         istemci.images.get(imaj)
     except ImageNotFound as hata:
         raise SandboxHatasi(
-            f"{imaj} imajı yok. backend klasöründe bir kez şunu çalıştır: docker build -t {imaj} {IMAJ_KLASORU}"
+            f"{imaj} imajı yok. backend klasöründe bir kez şunu çalıştır: docker build -t {imaj} {klasor}"
         ) from hata
 
 
-def hazirlik_denetle(imaj: str = IMAJ) -> None:
-    """Docker çalışıyor ve sandbox imajı var mı? Yoksa kullanıcıya gösterilecek mesajla SandboxHatasi.
+def hazirlik_denetle(imaj: str | None = None, dil: str = "python") -> None:
+    """Docker çalışıyor ve dilin sandbox imajı var mı? Yoksa kullanıcıya gösterilecek mesajla SandboxHatasi.
     Site test başlatırken bunu çağırır; böylece eksik kurulum test başlamadan söylenir.
     Docker'ın beklenmedik hataları da (Windows'ta named pipe hataları gibi DockerException olmayanlar)
     SandboxHatasi'na çevrilir: yakalanmasa POST /runs 500 döner ve site gerçek nedeni gösteremez."""
     istemci = None
+    ayar = dil_ayari(dil)
     try:
         istemci = _istemci()
-        _imaj_kontrol(istemci, imaj)
+        _imaj_kontrol(istemci, imaj or ayar.imaj, ayar.klasor)
     except SandboxHatasi:
         raise
     except Exception as hata:  # noqa: BLE001
@@ -149,8 +182,36 @@ def _kapsayici_calistir(istemci, imaj, kip, *, mounts, ag, sure_sn, sinirlar, or
             pass
 
 
-def bagimlilik_dosyasi_var(kaynak: Path) -> bool:
-    return (kaynak / "requirements.txt").is_file() or (kaynak / "pyproject.toml").is_file()
+def bagimlilik_dosyasi_var(kaynak: Path, dil: str = "python") -> bool:
+    return any((Path(kaynak) / ad).is_file() for ad in dil_ayari(dil).bagimlilik_dosyalari)
+
+
+def _proje_gorunumu(kaynak: Path) -> Path:
+    """JS/TS testi için projenin kopyası: tests/ ve node_modules/ boş bağlama noktasıdır (K5).
+
+    Testler projenin içindeymiş gibi durmalı (tests/sepet.test.js → require('../src/sepet')). Kaynak klasörü
+    salt okunur olduğundan ve bu iki klasör orada olmayabileceğinden kopya kullanılır; kopya da kapsayıcıya
+    salt okunur bağlanır. Atlananlar: yüklemede atlanan klasörler (node_modules, .git …), projenin kendi tests/
+    klasörü (yerine ajanın testleri bağlanır) ve sembolik bağlantılar. Oturum boyunca bir kez kurulur.
+    """
+    hedef = Path(tempfile.mkdtemp(prefix="codeguard-proje-")).resolve()
+    for kok, klasorler, dosyalar in os.walk(kaynak):
+        kok_yolu = Path(kok)
+        goreli = kok_yolu.relative_to(kaynak)
+        klasorler[:] = [k for k in klasorler if k not in HARIC and not (kok_yolu / k).is_symlink()
+                        and not (goreli == Path(".") and k == "tests")]
+        (hedef / goreli).mkdir(parents=True, exist_ok=True)
+        for ad in dosyalar:
+            yol = kok_yolu / ad
+            if yol.is_file() and not yol.is_symlink():
+                shutil.copyfile(yol, hedef / goreli / ad)
+    for bos in ("tests", "node_modules"):
+        (hedef / bos).mkdir(exist_ok=True)
+    for kok, klasorler, _ in os.walk(hedef):  # kapsayıcıdaki 1000 numaralı kullanıcı okuyabilsin (Linux'ta gerekli)
+        for k in klasorler:
+            os.chmod(Path(kok) / k, 0o755)
+    os.chmod(hedef, 0o755)
+    return hedef
 
 
 def _cikti_klasoru(cikti: Path | str | None) -> Path:
@@ -169,31 +230,35 @@ class Oturum:
             sonuc = oturum.test(test_klasoru)  # test aşaması (her tur)
 
     Bağımlılıklar çalıştırmaya özel bir Docker hacmindedir; oturum kapanınca hacim silinir.
+    dil: "python" (varsayılan) ya da "js" (JS/TS). İmaj verilmezse dilin imajı kullanılır.
     """
 
-    def __init__(self, kaynak: Path | str, *, sinirlar: Sinirlar | None = None, imaj: str = IMAJ, kurulum_agi: str = "bridge"):
+    def __init__(self, kaynak: Path | str, *, sinirlar: Sinirlar | None = None, imaj: str | None = None,
+                 dil: str = "python", kurulum_agi: str = "bridge"):
         self.kaynak = Path(kaynak).resolve()
         if not self.kaynak.is_dir():
             raise SandboxHatasi(f"Kaynak klasörü bulunamadı: {self.kaynak}")
+        self.dil = dil_ayari(dil)
         self.sinirlar = sinirlar or Sinirlar()
-        self.imaj = imaj
+        self.imaj = imaj or self.dil.imaj
         self.kurulum_agi = kurulum_agi
         self.istemci = _istemci()
-        _imaj_kontrol(self.istemci, imaj)
+        _imaj_kontrol(self.istemci, self.imaj, self.dil.klasor)
         self.hacim = f"codeguard-bagimlilik-{uuid.uuid4().hex[:12]}"
         self.kurulum: dict | None = None
+        self._gorunum: Path | None = None  # JS/TS: projenin kopyası (_proje_gorunumu)
 
     def kur(self) -> dict:
         """Kurulum aşaması: ağ açık, kaynak salt okunur, paketler hacme yazılır. İkinci çağrıda yeniden kurmaz."""
         if self.kurulum is not None:
             return self.kurulum
-        if bagimlilik_dosyasi_var(self.kaynak):
+        if bagimlilik_dosyasi_var(self.kaynak, self.dil.ad):
             kurulum = _kapsayici_calistir(
                 self.istemci, self.imaj, "kurulum",
                 mounts=[
                     _bagla(self.kaynak, "/kaynak"),
                     _hacim(self.hacim, "/bagimliliklar"),
-                    _hacim(PIP_ONBELLEK_HACMI, "/home/sandbox/.cache/pip"),
+                    _hacim(self.dil.onbellek_hacmi, self.dil.onbellek_yolu),
                 ],
                 ag=self.kurulum_agi,
                 sure_sn=self.sinirlar.kurulum_sure_sn,
@@ -220,25 +285,38 @@ class Oturum:
             # K5: kurulum hatası denemeden düşmez; süreç durur ve kurulum hatası raporlanır
             sonuc["durum"] = "kurulum_hatasi"
             return sonuc
-        test = _kapsayici_calistir(
-            self.istemci, self.imaj, "test",
-            mounts=[
+        ortam = {
+            "CODEGUARD_TEST_SURE_SN": str(self.sinirlar.test_basina_sn),
+            "HOME": "/tmp",  # bazı kütüphaneler ev klasörüne yazmak ister; kök salt okunur
+        }
+        if self.dil.ad == "js":
+            if self._gorunum is None:
+                self._gorunum = _proje_gorunumu(self.kaynak)
+            mounts = [
+                _bagla(self._gorunum, "/proje"),
+                _bagla(testler, "/proje/tests"),
+                _bagla(cikti, "/cikti", salt_okunur=False),
+            ]
+            if self.kurulum.get("durum") == "kuruldu":
+                mounts.append(_hacim(self.hacim, "/proje/node_modules", salt_okunur=True))
+        else:
+            mounts = [
                 _bagla(self.kaynak, "/kaynak"),
                 _bagla(testler, "/testler"),
                 _bagla(cikti, "/cikti", salt_okunur=False),
                 _hacim(self.hacim, "/bagimliliklar", salt_okunur=True),
-            ],
+            ]
+            ortam["PYTHONPATH"] = "/kaynak:/bagimliliklar"
+        test = _kapsayici_calistir(
+            self.istemci, self.imaj, "test",
+            mounts=mounts,
             ag="none",
             sure_sn=self.sinirlar.test_sure_sn,
             sinirlar=self.sinirlar,
-            ortam={
-                "PYTHONPATH": "/kaynak:/bagimliliklar",
-                "CODEGUARD_TEST_SURE_SN": str(self.sinirlar.test_basina_sn),
-                "HOME": "/tmp",  # bazı kütüphaneler ev klasörüne yazmak ister; kök salt okunur
-            },
+            ortam=ortam,
         )
         sonuc["test"] = test
-        sonuc["ozet"] = ozetle(cikti)
+        sonuc["ozet"] = ozetle(cikti, kaynak=self.kaynak)
         if test["zaman_asimi"]:
             sonuc["durum"] = "zaman_asimi"
         elif test["bellek_asimi"]:
@@ -254,6 +332,9 @@ class Oturum:
             self.istemci.volumes.get(self.hacim).remove(force=True)
         except (NotFound, DockerException):
             pass
+        if self._gorunum is not None:
+            shutil.rmtree(self._gorunum, ignore_errors=True)
+            self._gorunum = None
 
     def __enter__(self) -> "Oturum":
         return self
@@ -268,7 +349,8 @@ def calistir(
     cikti: Path | str | None = None,
     *,
     sinirlar: Sinirlar | None = None,
-    imaj: str = IMAJ,
+    imaj: str | None = None,
+    dil: str = "python",
     kurulum_agi: str = "bridge",
 ) -> dict:
     """Projenin bağımlılıklarını kurar, testleri sandbox'ta bir kez çalıştırır ve özetini döndürür.
@@ -276,13 +358,14 @@ def calistir(
     kaynak    kullanıcının kodu (ör. YUKLEME_KLASORU/<run_id>/kaynak)
     testler   çalıştırılacak testlerin klasörü
     cikti     ham sonuç dosyalarının yazılacağı klasör; verilmezse geçici bir klasör
+    dil       "python" ya da "js"
 
     Dönen "durum": tamam | kurulum_hatasi | zaman_asimi | bellek_asimi | calisma_hatasi.
     Ajan her turda yeniden kurulum yapmamak için `Oturum`'u kullanır.
     """
     if not Path(testler).resolve().is_dir():
         raise SandboxHatasi(f"Test klasörü bulunamadı: {Path(testler).resolve()}")
-    with Oturum(kaynak, sinirlar=sinirlar, imaj=imaj, kurulum_agi=kurulum_agi) as oturum:
+    with Oturum(kaynak, sinirlar=sinirlar, imaj=imaj, dil=dil, kurulum_agi=kurulum_agi) as oturum:
         cikti = _cikti_klasoru(cikti)
         sonuc = {"durum": None, "cikti_klasoru": str(cikti), "kurulum": oturum.kur(), "test": None, "ozet": None}
         sonuc.update(oturum.test(testler, cikti))

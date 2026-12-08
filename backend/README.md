@@ -69,6 +69,16 @@ python araclar/sandbox_dene.py ornekler/blog-api sandbox/python/guvenlik-testler
 
 İlki 31 test çalıştırır, bilinen 6 hata yüzünden 6'sı kalır (`ornekler/README.md`). İkincisinde 8 testin hepsi geçmelidir.
 
+JS/TS imajı (Node 22, Jest; birim ajanı JS/TS projelerde bunu kullanır):
+
+```bash
+docker build -t codeguard-sandbox-js:2 sandbox/js              # imajı kur (bir kez; :1 kurulduysa :2'yi de kur)
+python araclar/sandbox_dene.py sandbox/js/guvenlik-testleri sandbox/js/guvenlik-testleri --dil js
+python araclar/sandbox_dene.py ornekler/otopark ornekler/otopark-referans-testler
+```
+
+Güvenlik testlerinin 8'i de geçmelidir. otopark'ta 56 testten bilinen 5 hata yüzünden 5'i kalır.
+
 ## Arayüz testi: sandbox ve UI ajanları (Faz 5, belge 33 ve 36)
 Keşif ve Arayüz (E2E) testleri ayrı bir imajda çalışır: Python + Playwright + Chromium (~1 GB, D diskindeki Docker verisine).
 ```
@@ -92,18 +102,21 @@ python araclar/kod_haritasi_dene.py ornekler/blog-api                 # özet ve
 python araclar/kod_haritasi_dene.py ornekler/blog-api --ajan          # Planlayıcı ajanın göreceği metin
 python araclar/kod_haritasi_dene.py ornekler/blog-api --birim app/posts.py::create_post   # bir birimin kaynağı
 python araclar/sandbox_dene.py ornekler/blog-api ornekler/blog-api-referans-testler --geri-bildirim
+python araclar/kod_haritasi_dene.py ../frontend/src --dil js       # JavaScript/TypeScript okuyucusu
 ```
 
 Sonuncusu sandbox sonucunu haritayla birleştirir: "satır 42-43 çalışmadı" yerine "`list_posts`: `except ValueError` hiç tetiklenmedi; bu yol 400 döndürüyor" der. Ajan bir sonraki turda bunu görür.
 
 ## Birim ajanı (test motoru, Faz 4)
 
-Planlayıcı → Test Yazıcı → Doğrulayıcı döngüsü (LangGraph, K9): Planlayıcı Kod Haritası'ndan plan çıkarır, Test Yazıcı pytest testleri yazar, Doğrulayıcı testleri sandbox'ta çalıştırıp kapsanmayan dalları ve kalan testleri geri bildirir. En fazla 4 tur; kodun belgelenen davranıştan saptığı yerler Olası Hata olarak işaretlenir (K6). Docker Desktop açık olmalı.
+Planlayıcı → Test Yazıcı → Doğrulayıcı döngüsü (LangGraph, K9): Planlayıcı Kod Haritası'ndan plan çıkarır, Test Yazıcı pytest (Python) ya da Jest (JavaScript/TypeScript) testleri yazar, Doğrulayıcı testleri sandbox'ta çalıştırıp kapsanmayan dalları ve kalan testleri geri bildirir. En fazla 4 tur; kodun belgelenen davranıştan saptığı yerler Olası Hata olarak işaretlenir (K6). Docker Desktop açık olmalı.
 
 ```bash
 python araclar/ajan_dene.py ornekler/blog-api --sahte    # API anahtarı olmadan, önceden yazılmış yanıtlarla (akışı dener)
 python araclar/gemini_dene.py                            # Gemini bağlantısı (1 istek)
 python araclar/ajan_dene.py ornekler/blog-api            # Gemini ile (.env: GEMINI_API_KEY, GEMINI_MODEL)
+python araclar/ajan_dene.py ornekler/blog-api --tek-atis # K7 karşılaştırması: tek tur, geri bildirim ve düzeltme yok
+python araclar/ajan_dene.py ornekler/otopark --sahte     # JavaScript (Jest); dil package.json'dan anlaşılır (--dil js)
 ```
 
 - Gemini anahtarı: Google AI Studio → Get API key. `.env`'e `GEMINI_API_KEY=` satırı olarak yazılır; commit edilmez, kimseyle paylaşılmaz.
@@ -117,9 +130,9 @@ Varsayılan olarak site sahte motorla çalışır (örnek verilerle). Gerçek aj
 MOTOR=gercek
 ```
 - Gerekenler: Docker Desktop açık, sandbox imajı kurulu (yukarıda), `GEMINI_API_KEY` dolu.
-- Şimdilik yalnızca **Python + Birim testi** (kod yükleme, GitHub ya da "Örnek projeyle dene"). Başka bir dil ya da test türü seçilirse test başlamaz, sitede "Bu seçim henüz desteklenmiyor: …" bildirimi çıkar.
+- Birim testi **Python** ve **JavaScript / TypeScript** projelerde (kod yükleme, GitHub ya da "Örnek projeyle dene"). C# ya da PHP, Kullanılabilirlik ya da Erişilebilirlik seçilirse test başlamaz, sitede "Bu seçim henüz desteklenmiyor: …" bildirimi çıkar. JS/TS için `codeguard-sandbox-js:2` imajı gerekir.
 - **Arayüz testi** `app/motor/arayuz/`'a bağlı (yalnızca Arayüz ya da Birim + Arayüz). Arayüz testi hazır olana kadar bu seçimler de "henüz desteklenmiyor" der. Birim + Arayüz'de önce birim, sonra arayüz çalışır; rapor tek parça olur.
-- Gemini anahtarı olmadan denemek için `AJAN_LLM=sahte`: yalnızca "Örnek projeyle dene" çalışır, yanıtlar `ornekler/sahte-ajan/blog-api` senaryosundan gelir (Docker yine gerekir).
+- Gemini anahtarı olmadan denemek için `AJAN_LLM=sahte`: yalnızca "Örnek projeyle dene" çalışır, yanıtlar `ornekler/sahte-ajan/<örnek>` senaryosundan gelir (Docker yine gerekir). Site şimdilik blog-api'yi gösterir; JS örneği API'den denenir (`"ornek": "otopark"`).
 - Aynı anda tek test çalışır; ikinci test "Sıra" adımıyla bekler.
 - Her çalıştırmanın ajan çıktıları `yuklemeler/<runId>/` altında: `sonuc.json` (ölçüm için), istemler, sandbox çıktıları.
 - Testler bitince İçgörü Ajanı tek istekle kodu yorumlar ve testlerin ulaşamadığı satırları açıklar (Kod Yorumu ve Kod sekmeleri). Yanıt alınamazsa rapor kodun belge metinleriyle kalır.
@@ -149,8 +162,8 @@ araclar/
 ├── arayuz_dene.py     bir sitede Keşif'i ve (verilirse) Playwright testlerini çalıştırır; etkileşim kapsamını yazar
 ├── arayuz_ajan_dene.py  UI ajanlarını bir sitede çalıştırır (--sahte: anahtarsız), bilinen hatalarla karşılaştırır
 └── gemini_dene.py     Gemini anahtarını ve bağlantısını dener
-ornekler/              hataları önceden bilinen örnek projeler (blog-api; Arayüz için gorev-panosu), referans testleri, bilinen hata listesi, sahte ajan senaryosu
-sandbox/               sandbox imajları (python/: Dockerfile, araçlar, kapsayıcı içi betik; playwright/: Arayüz testi imajı,
+ornekler/              hataları önceden bilinen örnek projeler (blog-api, otopark; Arayüz için gorev-panosu), referans testleri, bilinen hata listesi, sahte ajan senaryosu
+sandbox/               sandbox imajları (python/ ve js/: Dockerfile, araçlar, kapsayıcı içi betik; playwright/: Arayüz testi imajı,
                        Keşif ve test betiği, pytest eklentisi codeguard_ui.py, öğe anahtarı betiği anahtar.js)
 app/
 ├── main.py            FastAPI uygulaması, CORS, /saglik; açılışta yarım kalan testleri kapatır
@@ -188,7 +201,7 @@ app/
 │                      tarayici.py Playwright sandbox'ı (Keşif, test), kapsama.py etkileşim kapsamı
 ├── analiz/            Kod Haritası ve Standardizasyon Katmanı (Faz 3)
 │   ├── standart.py    JUnit / Cobertura çıktılarını kısa özete çevirir
-│   ├── kod_haritasi/  Kod Haritası (K4): __init__.py ortak kısım, python.py Python okuyucusu (tree-sitter)
+│   ├── kod_haritasi/  Kod Haritası (K4): __init__.py ortak kısım, python.py ve javascript.py (JS/TS) okuyucuları (tree-sitter)
 │   └── geri_bildirim.py  kapsamayı haritayla birleştirip ajana Türkçe geri bildirim üretir
 └── auth/
     ├── eposta.py      /auth/kayit, /auth/giris

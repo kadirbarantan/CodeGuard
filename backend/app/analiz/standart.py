@@ -6,13 +6,16 @@ bu özeti görür; böylece token harcanmaz ve ajan önemli bilgiyi kaçırmaz (
 Okunan biçimler bilinçli olarak ortak biçimlerdir:
 - JUnit XML: pytest, jest, xunit / dotnet test, phpunit üretebilir.
 - Cobertura XML: coverage.py, istanbul, coverlet, phpunit üretebilir.
-Yani her dil için ayrı okuyucu gerekmez.
+Yani her dil için ayrı okuyucu gerekmez. Tek ek: istanbul'un Cobertura'sı bir dal satırında yalnızca "1/2" yazar,
+hangi yolun denenmediğini yazmaz (coverage.py'deki missing-branches). JS sandbox'ı bunun için istanbul'un JSON
+çıktısını da yazar (kapsama.json); varsa eksik dallara "yollar" olarak eklenir (istanbul_yollari).
 
 Kapsanmayan satırların Kod Haritası'ndaki birimlerle ve dallarla eşlenmesi: geri_bildirim.py (K4).
 Ham çıktı ile geri bildirimin boyutu birim ajanında her tur kaydedilir: app/motor/birim (K12).
 """
 from __future__ import annotations
 
+import json
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -126,10 +129,89 @@ def cobertura_oku(yol: Path) -> dict | None:
     }
 
 
-def ozetle(cikti_klasoru: Path) -> dict:
-    """Bir sandbox çalıştırmasının çıktı klasöründen ortak özet: {"testler": ..., "kapsama": ...}."""
+def _parca(satirlar: list[str], konum: dict) -> str:
+    """istanbul konumundaki ({start: {line, column}, end: …}) kaynak metni, tek satıra indirilmiş ve kısaltılmış."""
+    bas, son = konum.get("start") or {}, konum.get("end") or {}
+    if not bas.get("line") or not son.get("line") or bas["line"] > len(satirlar):
+        return ""
+    if bas["line"] == son["line"]:
+        metin = satirlar[bas["line"] - 1][bas.get("column", 0) : son.get("column")]
+    else:
+        ara = satirlar[bas["line"] : son["line"] - 1]
+        metin = " ".join([satirlar[bas["line"] - 1][bas.get("column", 0) :], *ara,
+                          satirlar[min(son["line"], len(satirlar)) - 1][: son.get("column")]])
+    metin = " ".join(metin.split())
+    return metin if len(metin) <= 80 else metin[:79] + "…"
+
+
+def istanbul_yollari(yol: Path, kaynak: Path | None = None, proje_koku: str = "/proje") -> dict[str, dict[int, list[dict]]]:
+    """istanbul JSON'undan (coverage-final) hiç denenmeyen dal yolları: {dosya: {satır: [yol, …]}}.
+
+    Yol: {"tur": if | cond-expr | binary-expr | switch | default-arg | …, "sira": kaçıncı yol (0 tabanlı),
+    "toplam": yol sayısı, "satir": yolun başladığı satır (varsa), "metin": yolun kaynağı, "ifade": bütün ifade}.
+    if'te sıra 0 koşulun doğru olduğu yol, sıra 1 yanlış olduğu yoldur (else yoksa konumu boştur).
+    kaynak verilirse metinler kaynak dosyadan alınır.
+    """
+    if not yol.is_file() or yol.stat().st_size > EN_FAZLA_DOSYA_BAYT:
+        return {}
+    try:
+        veri = json.loads(yol.read_text(encoding="utf-8"))
+    except (ValueError, OSError):
+        return {}
+    sonuc: dict[str, dict[int, list[dict]]] = {}
+    onek = proje_koku.rstrip("/") + "/"
+    for tam_yol, dosya in (veri.items() if isinstance(veri, dict) else []):
+        goreli = tam_yol[len(onek):] if tam_yol.startswith(onek) else tam_yol
+        satirlar: list[str] = []
+        if kaynak is not None and (Path(kaynak) / goreli).is_file():
+            satirlar = (Path(kaynak) / goreli).read_text(encoding="utf-8", errors="replace").splitlines()
+        for kimlik, dal in (dosya.get("branchMap") or {}).items():
+            sayimlar = (dosya.get("b") or {}).get(kimlik) or []
+            konumlar = dal.get("locations") or []
+            satir = dal.get("line") or ((dal.get("loc") or {}).get("start") or {}).get("line")
+            if not satir:
+                continue
+            for sira, sayi in enumerate(sayimlar):
+                if sayi:
+                    continue
+                konum = konumlar[sira] if sira < len(konumlar) else {}
+                kayit = {"tur": dal.get("type", ""), "sira": sira, "toplam": len(sayimlar)}
+                if (konum.get("start") or {}).get("line"):
+                    kayit["satir"] = konum["start"]["line"]
+                    if satirlar and dal.get("type") != "if":
+                        kayit["metin"] = _parca(satirlar, konum)
+                if satirlar and dal.get("type") in ("binary-expr", "cond-expr", "logical-assignment"):
+                    kayit["ifade"] = _parca(satirlar, dal.get("loc") or {})
+                sonuc.setdefault(goreli, {}).setdefault(int(satir), []).append(kayit)
+    return sonuc
+
+
+def _yollari_ekle(kapsama: dict, yollar: dict[str, dict[int, list[dict]]]) -> None:
+    """Cobertura'daki eksik dallara istanbul'un denenmeyen yollarını ekler. Cobertura'nın yazmadığı dal satırları
+    (ör. fonksiyon imzasındaki varsayılan parametre) da çalışmamış satır değilse eksik dal olarak eklenir."""
+    for dosya in kapsama["dosyalar"]:
+        dosya_yollari = yollar.get(dosya["yol"]) or {}
+        if not dosya_yollari:
+            continue
+        mevcut = {e["satir"]: e for e in dosya["eksik_dallar"]}
+        kapsanmayan = set(dosya["kapsanmayan_satirlar"])
+        for satir, liste in sorted(dosya_yollari.items()):
+            if satir in mevcut:
+                mevcut[satir]["yollar"] = liste
+            elif satir not in kapsanmayan:
+                dosya["eksik_dallar"].append({"satir": satir, "kapsama": "", "gidilmeyen": "", "yollar": liste})
+        dosya["eksik_dallar"].sort(key=lambda e: e["satir"])
+
+
+def ozetle(cikti_klasoru: Path, kaynak: Path | None = None) -> dict:
+    """Bir sandbox çalıştırmasının çıktı klasöründen ortak özet: {"testler": ..., "kapsama": ...}.
+
+    kaynak: projenin klasörü (JS'te denenmeyen dal yollarının metni buradan okunur)."""
     klasor = Path(cikti_klasoru)
+    kapsama = cobertura_oku(klasor / "kapsama.xml")
+    if kapsama is not None and (klasor / "kapsama.json").is_file():
+        _yollari_ekle(kapsama, istanbul_yollari(klasor / "kapsama.json", kaynak))
     return {
         "testler": junit_oku(klasor / "junit.xml"),
-        "kapsama": cobertura_oku(klasor / "kapsama.xml"),
+        "kapsama": kapsama,
     }

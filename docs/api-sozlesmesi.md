@@ -62,7 +62,7 @@ Frontend'in `frontend/src/services/api.js` dosyasındaki her fonksiyonun backend
 
 > **Motor seçimi (29.11.2026):** testi hangi motorun çalıştıracağı `backend/.env`'deki `MOTOR` ile seçilir. Biçimler ikisinde de aynıdır.
 > - `MOTOR=sahte` (varsayılan): adımlar ve rapor sitenin mock verileriyle üretilir (`backend/app/sahte_motor`). Docker ve Gemini gerekmez.
-> - `MOTOR=gercek`: test ajanları (`backend/app/motor/gercek_motor.py`). **Şimdilik yalnızca Python + Birim testi**; diğer seçimler test başlamadan 400 döner (bölüm 2.1). Aynı anda tek test çalışır, sonrakiler sırada bekler.
+> - `MOTOR=gercek`: test ajanları (`backend/app/motor/gercek_motor.py`). **Birim testi Python ve JavaScript / TypeScript projelerde** (JS/TS 02.12'den beri; testler Jest ile); diğer seçimler test başlamadan 400 döner (bölüm 2.1). Aynı anda tek test çalışır, sonrakiler sırada bekler.
 > - **Arayüz testi (30.11.2026):** `tur` içinde `arayuz` varsa (yalnızca Arayüz ya da Birim + Arayüz) seçim `backend/app/motor/arayuz`'a gider. Arayüz testi hazır olana kadar 400 `"Bu seçim henüz desteklenmiyor: … Arayüz testi …"` döner. Birim + Arayüz tek çalıştırmadır: önce birim, sonra arayüz; rapor tek parça (bölüm 2.3).
 
 ### 2.1 `POST /runs`: başlat
@@ -77,7 +77,7 @@ Frontend'in `frontend/src/services/api.js` dosyasındaki her fonksiyonun backend
     "ornek": null
   }
   ```
-  - `ornek: "blog-api"`: dosya yüklemeden sunucudaki örnek projeyle test ("Örnek projeyle dene"). O zaman `dosyalar` gönderilmez, dil örnek projenin dili olur (blog-api: python).
+  - `ornek: "blog-api"`: dosya yüklemeden sunucudaki örnek projeyle test ("Örnek projeyle dene"). O zaman `dosyalar` gönderilmez, dil örnek projenin dili olur (blog-api: python; `"otopark"`: js, JS birim ajanının geliştirme projesi, site şimdilik göstermiyor).
   - `kaynak`: `kod | url | github`.
   - `tur`: en az bir öğe, `birim | arayuz | kullanilabilirlik | erisilebilirlik` (K22).
   - Kurallar arayüzdekiyle aynı (`config/testStratejileri.js`): şimdilik yalnızca `web` alanı; `url` kaynağında `birim` olmaz, `dil` boştur ve adres http(s) olmalı; `kod` kaynağında `dil` zorunlu; `diger` alanında `digerMetin` zorunlu. Kurala uymayan seçim 400 döner, `detail` kullanıcıya gösterilebilir Türkçe mesajdır.
@@ -90,7 +90,7 @@ Frontend'in `frontend/src/services/api.js` dosyasındaki her fonksiyonun backend
   - **Güvenlik:** `../`, mutlak yol ve sürücü harfi içeren yollar 400 ile reddedilir; zipteki sembolik bağlantılar atlanır; şifreli zip kabul edilmez. Dosyalar yalnızca çalıştırmanın kendi klasörüne (`backend/yuklemeler/<runId>/kaynak`) yazılır.
 - `kaynak = github` için `secim` içinde ek alan: `github: { repo, dal, commit, secilenler: [yol…] }` ve `dosyalar` gönderilmez (bölüm 3). ✅
 - **Gerçek motorda (`MOTOR=gercek`) ek hatalar** (dosyalar kaydedilmeden, test başlamadan):
-  - 400 `"Bu seçim henüz desteklenmiyor: …"`: birim testinde Python dışı dil, Kullanılabilirlik ya da Erişilebilirlik seçildiyse; Arayüz seçiminde (URL ya da kod) mesajı `app/motor/arayuz` verir. Mesaj neyin kaldırılacağını söyler; frontend `detail`'i "Testi Başlat" butonunun altında gösterir (kullanıcı seçimini değiştirene kadar kalır).
+  - 400 `"Bu seçim henüz desteklenmiyor: …"`: birim testinde Python ve JS/TS dışında bir dil (C#, PHP), Kullanılabilirlik ya da Erişilebilirlik seçildiyse; Arayüz seçiminde (URL ya da kod) mesajı `app/motor/arayuz` verir. Mesaj neyin kaldırılacağını söyler; frontend `detail`'i "Testi Başlat" butonunun altında gösterir (kullanıcı seçimini değiştirene kadar kalır).
   - 503: sunucu kurulumu eksikse (Docker Desktop kapalı, sandbox imajı yok, `GEMINI_API_KEY` boş; `AJAN_LLM=sahte` iken örnek proje dışında bir proje). Docker denetimi en fazla 20 sn sürer; Docker yanıt vermezse (uyanıyor ya da takılmış) 503 "Docker 20 saniyede yanıt vermedi…" döner, istek sitenin 30 sn'lik sınırına düşmez.
 
 ### 2.2 `WS /runs/{runId}/olaylar`: canlı akış
@@ -126,14 +126,14 @@ Biçim mock dosyalarıyla birebir aynı. Alanların tam listesi oradadır:
 - **Kullanılabilirlik:** `mock/uxReport.js`. **Erişilebilirlik:** `mock/erisimReport.js`.
 - **Birden fazla grup seçildiyse** (K22): `{ ...seçim, runId, tur: [...], turSayisi, parcalar: [{ id: "kod" | "ux" | "erisim", ad, rapor }] }`. Tek grup seçildiyse doğrudan o grubun raporu döner.
 - **URL ile testte** kaynak kod yoktur: `coverage: null`, `dosyalar: []`, birim sonuçları yok.
-- **Gerçek motorun raporu** (29.11; şimdilik yalnızca Python + Birim, tek grup; Birim + Arayüz'de arayüz alanları aynı rapora eklenir: `etkilesim`, `ilkEtkilesim`, `akislar`, `sayfalar`, `testSayisi.arayuz`, `olasiHatalar` ve `testDosyalari`'nda `tur: "arayuz"` kayıtları):
+- **Gerçek motorun raporu** (29.11; Birim testi Python ya da JS/TS, tek grup; Birim + Arayüz'de arayüz alanları aynı rapora eklenir: `etkilesim`, `ilkEtkilesim`, `akislar`, `sayfalar`, `testSayisi.arayuz`, `olasiHatalar` ve `testDosyalari`'nda `tur: "arayuz"` kayıtları):
   - `coverage { testEdilebilir, toplam, dal }` tam sayıdır (aşağı yuvarlanır). `etkilesim: { kapsanan: 0, toplam: 0 }`, `akislar: []`, `sayfalar: []`.
   - `olasiHatalar[]`: `{ tur: "birim", baslik, konum: "dosya:satır", dosya, satir, gerekce, test }`.
   - `testDosyalari[]`: ajanın yazdığı test dosyaları (`kod` dahil), sonuçlar son 3 çalıştırmadan.
   - `kodYorumu`: dal, hata yolu, bağımlılık ve risk Kod Haritası'ndan. Proje, dosya ve birim açıklamaları ile risk gerekçeleri İçgörü Ajanı'ndan (`kaynak: "llm"`, 30.11). Ajan yanıt veremezse açıklamalar kodun belge metinlerinden gelir (`kaynak: "harita"`). İçgörü Ajanı ciddi bir sorun (güvenlik, veri kaybı) gördüğünde birimin `risk`ini `yuksek` yapabilir. Birimde `testSayisi` kestirilemezse `null`.
   - `icgoruler`: kapsanmayan satırların açıklaması İçgörü Ajanı'ndan; yoksa Kod Haritası'ndaki dal ve hata yolu bilgisinden.
   - `kaliteSkoru: null`, `kaliteDurumu: "yok"`: mutasyon testi henüz yok; frontend "Henüz yok" gösterir ve kalite ucunu sormaz.
-  - Ek alanlar (sitede henüz gösterilmiyor): `motor: "gercek"`, `model`, `bitisNedeni`, `incelenecekTestler` (son turda hâlâ kalan ama Olası Hata olarak işaretlenmediği için çıkarılan testler, `{ test, mesaj }`), `duzeltilenTestler`.
+  - Ek alanlar (sitede henüz gösterilmiyor): `motor: "gercek"`, `model`, `bitisNedeni`, `incelenecekTestler` (son turda hâlâ kalan ama Olası Hata olarak işaretlenmediği için çıkarılan testler, `{ test, mesaj }`; testin hangi birimi denediği tahmin edilebildiyse ek olarak `birim`, `dosya`, `satir`, `birim_tahmini: true`), `duzeltilenTestler`.
   - `GET /runs/{id}/dosya`: test edilen projenin kendi dosyası; yalnızca rapordaki `dosyalar`'da listelenen yollar verilir.
 
 ### 2.4 Geçmiş: `GET /runs`

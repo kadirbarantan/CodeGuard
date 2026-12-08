@@ -1,0 +1,12 @@
+{
+  "name": "codeguard-sandbox-js-araclar",
+  "version": "1.0.0",
+  "private": true,
+  "description": "JS/TS sandbox imajındaki test araçları (K5). Sürümler sabit; değişirse imajın etiketi artırılır.",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "jest": "30.5.2",
+    "@babel/preset-typescript": "7.29.7",
+    "@babel/plugin-transform-modules-commonjs": "7.29.7"
+  }
+}

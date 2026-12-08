@@ -5,10 +5,12 @@ backend klasöründe, .venv açıkken ve Docker Desktop çalışırken:
     python araclar/sandbox_dene.py ornekler/blog-api ornekler/blog-api-referans-testler
     python araclar/sandbox_dene.py ornekler/blog-api sandbox/python/guvenlik-testleri
     python araclar/sandbox_dene.py ornekler/blog-api ornekler/blog-api-referans-testler --geri-bildirim
+    python araclar/sandbox_dene.py sandbox/js/guvenlik-testleri sandbox/js/guvenlik-testleri --dil js
 
 İlk argüman test edilecek proje, ikincisi testlerin klasörü. Betik projenin bağımlılıklarını kurar,
 testleri ağı kapalı bir kapsayıcıda çalıştırır ve sonucu yazar: kaç test geçti / kaldı, kapsama,
 kapsanmayan satırlar. --json ile özetin tamamını JSON olarak verir.
+--dil: python ya da js; verilmezse test dosyalarından anlaşılır (*.test.js / *.test.ts → js).
 --geri-bildirim: sonucu Kod Haritası'yla birleştirip ajanın bir sonraki turda göreceği metni yazar
 (K4 "Doğrula") ve ham çıktıyla boyutunu karşılaştırır (token tasarrufu, K12).
 """
@@ -32,10 +34,19 @@ DURUM_METNI = {
 }
 
 
+def dil_bul(testler: str) -> str:
+    """Test klasöründe JS/TS test dosyası varsa "js", yoksa "python"."""
+    for yol in Path(testler).rglob("*"):
+        if yol.is_file() and any(yol.name.endswith(f".{tur}.{uzanti}") for tur in ("test", "spec")
+                                 for uzanti in ("js", "jsx", "mjs", "cjs", "ts", "tsx", "mts", "cts")):
+            return "js"
+    return "python"
+
+
 def yazdir(sonuc: dict) -> None:
     kurulum = sonuc["kurulum"] or {}
     if kurulum.get("durum") == "gerek_yok":
-        print("Kurulum: gerek yok (requirements.txt / pyproject.toml yok)")
+        print("Kurulum: gerek yok (bağımlılık dosyası yok: requirements.txt / pyproject.toml / package.json)")
     elif kurulum:
         print(f"Kurulum: {kurulum['durum']} ({kurulum.get('sure_sn')} sn)")
     print(f"Durum: {DURUM_METNI.get(sonuc['durum'], sonuc['durum'])}", end="")
@@ -73,8 +84,8 @@ def yazdir(sonuc: dict) -> None:
     print(f"\nHam çıktılar: {sonuc['cikti_klasoru']}")
 
 
-def geri_bildirim_yazdir(kaynak: str, sonuc: dict) -> None:
-    gb = kapsama_geri_bildirimi(harita_cikar(kaynak), sonuc["ozet"])
+def geri_bildirim_yazdir(kaynak: str, sonuc: dict, dil: str = "python") -> None:
+    gb = kapsama_geri_bildirimi(harita_cikar(kaynak, dil), sonuc["ozet"])
     metin = geri_bildirim_metni(gb)
     cikti = Path(sonuc["cikti_klasoru"])
     ham = sum(len(p.read_text(encoding="utf-8", errors="replace")) for p in (cikti / "junit.xml", cikti / "kapsama.xml") if p.is_file())
@@ -94,16 +105,20 @@ def main() -> int:
     ayristirici.add_argument("--sure", type=int, default=60, help="test aşamasının en fazla süresi, sn (varsayılan 60)")
     ayristirici.add_argument("--json", action="store_true", help="özetin tamamını JSON olarak yaz")
     ayristirici.add_argument("--geri-bildirim", action="store_true", help="ajanın göreceği geri bildirimi de yaz")
+    ayristirici.add_argument("--dil", choices=["python", "js"], help="sandbox dili (verilmezse test dosyalarından anlaşılır)")
     # Yalnızca bulut testinde gerekti (kapsayıcılar köprü ağından dışarı çıkamıyordu)
     ayristirici.add_argument("--kurulum-agi", default="bridge", help=argparse.SUPPRESS)
     secenek = ayristirici.parse_args()
 
+    dil = secenek.dil or dil_bul(secenek.testler)
+    print(f"Dil: {dil}")
     try:
         sonuc = calistir(
             secenek.kaynak,
             secenek.testler,
             secenek.cikti,
             sinirlar=Sinirlar(test_sure_sn=secenek.sure),
+            dil=dil,
             kurulum_agi=secenek.kurulum_agi,
         )
     except SandboxHatasi as hata:
@@ -115,7 +130,7 @@ def main() -> int:
     else:
         yazdir(sonuc)
     if secenek.geri_bildirim and sonuc.get("ozet"):
-        geri_bildirim_yazdir(secenek.kaynak, sonuc)
+        geri_bildirim_yazdir(secenek.kaynak, sonuc, dil)
     return 0 if sonuc["durum"] == "tamam" else 1
 
 

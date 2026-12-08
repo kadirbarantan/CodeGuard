@@ -4,11 +4,13 @@
     python araclar/kod_haritasi_dene.py ornekler/blog-api --ajan
     python araclar/kod_haritasi_dene.py ornekler/blog-api --birim app/posts.py::create_post
     python araclar/kod_haritasi_dene.py ornekler/blog-api --json
+    python araclar/kod_haritasi_dene.py <js-projesi> --dil js --birim src/sepet.js::Sepet.ekle
 
 Seçeneksiz: özet ve birim listesi (risk, dal, hata yolu).
 --ajan:  Planlayıcı ajanın göreceği kısa metin ve kaynak koda göre boyut karşılaştırması.
 --birim: bir birimin kaynağı (ajanın get_source aracı).
 --json:  haritanın tamamı.
+--dil:   python (varsayılan) ya da js (JavaScript/TypeScript); verilmezse proje kökünde package.json varsa js.
 """
 import argparse
 import json
@@ -49,6 +51,9 @@ def yazdir(harita: dict) -> None:
                 f"risk {RISK[b['risk']]:7} {len(b['dallar'])} dal, {len(b['hata_yollari'])} hata yolu"
                 + ("" if b["test_edilebilir"] else "  TEST EDİLEMEZ")
             )
+    if harita["atlanan"]:
+        print(f"\nOkunmayan {len(harita['atlanan'])} dosya (test, derleme çıktısı, ayar ya da çok büyük): "
+              + ", ".join(d["yol"] for d in harita["atlanan"][:8]) + (" …" if len(harita["atlanan"]) > 8 else ""))
     if harita["diger_dil"]:
         print(f"\nBirim analizine girmeyen {len(harita['diger_dil'])} dosya (başka dil): "
               + ", ".join(d["yol"] for d in harita["diger_dil"][:8]) + (" …" if len(harita["diger_dil"]) > 8 else ""))
@@ -60,10 +65,12 @@ def main() -> int:
     ayristirici.add_argument("--json", action="store_true", help="haritanın tamamını JSON olarak yaz")
     ayristirici.add_argument("--ajan", action="store_true", help="Planlayıcı ajanın göreceği metni yaz")
     ayristirici.add_argument("--birim", help="bu birimin kaynağını yaz (ör. app/posts.py::create_post)")
+    ayristirici.add_argument("--dil", choices=["python", "js"], help="projenin dili (verilmezse package.json varsa js)")
     secenek = ayristirici.parse_args()
+    dil = secenek.dil or ("js" if (Path(secenek.kaynak) / "package.json").is_file() else "python")
 
     try:
-        harita = harita_cikar(secenek.kaynak)
+        harita = harita_cikar(secenek.kaynak, dil)
         if secenek.birim:
             print(birim_kaynagi(secenek.kaynak, harita, secenek.birim))
             return 0

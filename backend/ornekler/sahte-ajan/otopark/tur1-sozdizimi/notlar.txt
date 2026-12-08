@@ -1,0 +1,1 @@
+plaka.test.js'deki sözdizimi hatası (eksik parantez) düzeltildi.

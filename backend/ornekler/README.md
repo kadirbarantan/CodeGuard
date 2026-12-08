@@ -7,6 +7,35 @@ Hataları önceden bilinen küçük projeler. İki işe yarar:
 
 **Önemli:** Ajana yalnızca proje klasörü (`blog-api/`) verilir. Bu README, `blog-api-referans-testler/`, `blog-api-bilinen-hatalar.json` ve `sahte-ajan/` ajana gösterilmez; yoksa cevapları görmüş olur. Proje kodunda da hataları ele veren yorum yoktur.
 
+## otopark (JavaScript, CommonJS; Jest)
+
+JS/TS birim ajanının geliştirme projesi (blog-api'nin JavaScript karşılığı): bir otoparkın araç giriş-çıkışı ve ücret
+hesabı (`otopark/src/`). Bağımlılığı yok ama `package.json` ve kilit dosyası var; sandbox'ın kurulum aşaması da denenir.
+Hatalar, JSDoc'ta yazan davranış ile kodun gerçek davranışı arasındaki farklardır. İstemler bu projeye bakılarak
+ayarlanabilir; **değerlendirmede kullanılmaz** (JS değerlendirme projesi ayrı, ajan donana kadar repoya girmez).
+Ajana yalnızca `otopark/` verilir; aşağıdaki tablo, referans testler, cevap anahtarı ve sahte senaryo gösterilmez.
+
+| # | Yer | Belgelenen davranış | Gerçek davranış | Yakalayan referans testi |
+|---|---|---|---|---|
+| 1 | `src/tarife.js:47` | İlk 15 dakika (15 dahil) ücretsiz | Tam 15 dakikada 1 saatlik ücret (40 TL) alınıyor | `tarife.test.js` · `ucretHesapla › tam 15 dakika ücretsiz` |
+| 2 | `src/abonelik.js:37` | Sonuç kuruşa yuvarlanır (45 TL yıllık abonelikte 29,25) | Tam liraya yuvarlanıyor (29) | `abonelik.test.js` · `indirimliUcret › sonuç kuruşa yuvarlanır` |
+| 3 | `src/plaka.js:33` | İl kodu 01–81 | 81 (Düzce) geçersiz sayılıyor | `plaka.test.js` · `plakaGecerliMi › en büyük il kodu 81 geçerli` |
+| 4 | `src/otopark.js:40` | Araç sayısı kapasiteye eşitse araç alınmaz, `false` döner | Bir araç fazla alınıyor | `otopark.test.js` · `Otopark › aracGir › dolu otoparka araç alınmaz` |
+| 5 | `src/otopark.js:57` | Çıkışta plaka girişteki gibi tek biçime getirilir | Düzeltilmeden aranıyor; `"34 abc 123"` ile giren araç çıkamıyor ("Araç bulunamadı") | `otopark.test.js` · `Otopark › aracCik › çıkışta plaka girişteki gibi düzeltilir` |
+
+- **Referans testler** (`otopark-referans-testler/`, Jest): 56 test, 51 geçti, **5 kaldı**. Hatalar düzeltilmiş kopyada
+  56/56. Kapsama: satır %98,7, dal %94,5. Kapsanmayanlar bilerek bırakıldı: `aracGir`'deki `return false` (hata 4
+  yüzünden bu satıra ancak içeride kapasiteden fazla araç varken ulaşılır) ve iki varsayılan parametre (`zaman = new Date()`).
+- **Cevap anahtarı** `otopark-bilinen-hatalar.json` (blog-api'dekiyle aynı alanlar): `ajan_dene.py` yakalananları sayar.
+- **Sahte ajan** `sahte-ajan/otopark/`: Jest testleriyle akışın tamamı (hızlı düzeltmeler, hile denetimi, `test.each`,
+  Olası Hata). Beklenen: 4 tur, 48 test, 5 Olası Hata, bilinen 5 hatanın 5'i. Site şimdilik yalnızca blog-api'yi
+  gösterir; otopark API'den denenir (`"ornek": "otopark"`).
+
+```
+python araclar/sandbox_dene.py ornekler/otopark ornekler/otopark-referans-testler --geri-bildirim
+python araclar/ajan_dene.py ornekler/otopark --sahte
+```
+
 ## blog-api (Python, FastAPI)
 
 Yazılar ve kullanıcılar bellekte tutulan küçük bir blog servisi. Hatalar, fonksiyonların belge metninde (docstring) yazan davranış ile kodun gerçek davranışı arasındaki farklardır. Ajan da "beklenen davranışı" buradan çıkarmak zorunda: tezdeki "oracle sorunu".
