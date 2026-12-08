@@ -5,7 +5,8 @@ Klasör düzeni (ör. ornekler/sahte-ajan/blog-api/):
     plan.json                 Planlayıcı'nın save_plan argümanları
     tur1/                     Test Yazıcı'nın 1. yanıtı: içindeki test dosyaları write_tests ile gönderilir
                               (Python: *.py; JS/TS: *.test.js, *.test.ts …; ör. ornekler/sahte-ajan/otopark;
-                              C#: *Tests.cs; ör. ornekler/sahte-ajan/stok-takip)
+                              C#: *Tests.cs; ör. ornekler/sahte-ajan/stok-takip; PHP: *Test.php;
+                              ör. ornekler/sahte-ajan/kargo-takip)
     tur1-sozdizimi/           sonraki yanıt (ör. sözdizimi hatası için hızlı düzeltme)
     tur2/olasi_hatalar.json   (isteğe bağlı) suspected_bugs listesi
     tur2/duzeltilenler.json   (isteğe bağlı) fixed_tests listesi: kalan testi gerekçesiyle değiştirme
@@ -22,7 +23,7 @@ from pathlib import Path
 
 from app.motor.llm import AracCagrisi, Yanit
 
-TEST_DOSYALARI = ("*.py", "*.test.js", "*.test.cjs", "*.test.jsx", "*.test.ts", "*.test.tsx", "*Tests.cs", "*Test.cs")
+TEST_DOSYALARI = ("*.py", "*.test.js", "*.test.cjs", "*.test.jsx", "*.test.ts", "*.test.tsx", "*Tests.cs", "*Test.cs", "*Test.php")
 
 
 def senaryo_yukle(klasor: Path | str) -> list[Yanit]:

@@ -1,0 +1,94 @@
+{
+ "units": [
+  {
+   "unit": "src/UcretTarifesi.php::UcretTarifesi.ucret",
+   "priority": 1,
+   "scenarios": [
+    "1 desiye kadar taban ücret",
+    "tam desiler: yakın 3 desi → 79",
+    "başlamış desi sayılır: yakın 2,5 desi → 79",
+    "bilinmeyen bölge → InvalidArgumentException",
+    "0 desi → InvalidArgumentException"
+   ]
+  },
+  {
+   "unit": "src/Desi.php::Desi.hesapla",
+   "priority": 1,
+   "scenarios": [
+    "tam sonuç 10×20×30 → 2",
+    "yukarı 0,5'e: 10×21×30 (2,1) → 2,5",
+    "yarımda kalır: 2,5",
+    "0 ölçü → InvalidArgumentException"
+   ]
+  },
+  {
+   "unit": "src/Gonderi.php::Gonderi.iptal",
+   "priority": 1,
+   "scenarios": [
+    "hazırlanırken ve yoldayken iptal",
+    "dağıtımda iptal → LogicException, durum değişmez",
+    "teslimden sonra iptal → LogicException"
+   ]
+  },
+  {
+   "unit": "src/fonksiyonlar.php::teslimTarihi",
+   "priority": 1,
+   "scenarios": [
+    "hafta içi 2 iş günü",
+    "cuma + 1 iş günü → pazartesi",
+    "0 iş günü → aynı gün",
+    "negatif → InvalidArgumentException"
+   ]
+  },
+  {
+   "unit": "src/TakipNumarasi.php::TakipNumarasi.gecerliMi",
+   "priority": 2,
+   "scenarios": [
+    "TR + 10 rakam geçerli",
+    "küçük harfli tr öneki geçerli",
+    "boşluklar yok sayılır",
+    "yanlış uzunluk / önek / harf → false"
+   ]
+  },
+  {
+   "unit": "src/TakipNumarasi.php::TakipNumarasi.olustur",
+   "priority": 2,
+   "scenarios": [
+    "42 → TR0000000042",
+    "0 → InvalidArgumentException"
+   ]
+  },
+  {
+   "unit": "src/Gonderi.php::Gonderi.ilerle",
+   "priority": 2,
+   "scenarios": [
+    "sırayla ilerler",
+    "teslimden sonra → LogicException",
+    "iptalden sonra → LogicException"
+   ]
+  },
+  {
+   "unit": "src/Gonderi.php::Gonderi.durum",
+   "priority": 3,
+   "scenarios": [
+    "başlangıç hazirlaniyor"
+   ]
+  },
+  {
+   "unit": "src/Gonderi.php::Gonderi.takipNo",
+   "priority": 3,
+   "scenarios": [
+    "yapıcıdaki numara"
+   ]
+  },
+  {
+   "unit": "src/Gonderi.php::Gonderi.__construct",
+   "priority": 3,
+   "scenarios": [
+    "numara saklanır"
+   ]
+  }
+ ],
+ "order_note": "Ücret ve desi sınır değerli; önce onlar.",
+ "setup_note": "Gönderi testlerinde her test yeni bir Gonderi ile başlar (setUp). Tarihler DateTimeImmutable ile sabit."
+}

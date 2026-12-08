@@ -1,0 +1,1 @@
+GonderiTest.php'de TestCase yanlış yazılmıştı (TestCas); düzeltildi.

@@ -1,0 +1,6 @@
+[
+ {
+  "test": "UcretTarifesiTest::testUcretTarifeyeGore",
+  "reason": "Tablodaki yakın 2,5 desi durumu kod hatasını gösteriyor; tablonun geri kalanı kapsamaya sayılsın diye bu durum ayrı bir teste alındı ve Olası Hata olarak işaretlendi."
+ }
+]

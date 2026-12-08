@@ -16,6 +16,8 @@ gösterimi). test.each ve döngüyle üretilen testlerin durumları dosyadaki ş
 C#'ta: "tests/DepoTests.cs::DepoTests.Dus_FazlasiHataVerir" (sınıf zinciri ve metot, ad alanı olmadan). JUnit'teki
 sınıf adı ad alanıyla gelir; hangi dosyada olduğu test dosyalarından okunur (denetim_cs.sinif_adlari). [Theory]
 durumları metot adında birleştirilir. Derlenmeyen test dosyası "toplama" hatasıdır (sınıf adı dosyanın adı).
+PHP'de: "tests/DesiTest.php::DesiTest::testYukariYuvarlanir" (PHPUnit'in yazdığı gibi sınıf::metot, ad alanı olmadan);
+data provider durumları ("testX with data set #1") metot adında birleştirilir; yüklenemeyen dosya "toplama" hatasıdır.
 """
 from __future__ import annotations
 
@@ -24,7 +26,7 @@ import re
 from pathlib import Path
 
 from app.analiz.geri_bildirim import geri_bildirim_metni, kapsama_geri_bildirimi
-from app.motor.birim import denetim_cs, denetim_js
+from app.motor.birim import denetim_cs, denetim_js, denetim_php
 from app.motor.birim.denetim import fonksiyon_kaynagi, testleri_cikar
 from app.motor.sandbox import Oturum
 
@@ -49,10 +51,14 @@ class _JsAdlari:
         self._eslestiriciler: dict = {}
         self.cs: dict[str, tuple[str, str]] = {}
         self.csharp = any(y.endswith(".cs") for y in self.dosyalar)
+        self.php = any(y.endswith(".php") for y in self.dosyalar)
         for yol, icerik in self.dosyalar.items():
             if yol.endswith(".cs"):
                 for tam, zincir in denetim_cs.sinif_adlari(icerik).items():
                     self.cs.setdefault(tam, (yol, zincir))
+            elif yol.endswith(".php"):
+                for tam, sinif in denetim_php.sinif_adlari(icerik).items():
+                    self.cs.setdefault(tam, (yol, sinif))
 
     def __call__(self, dosya: str, isim: str) -> str:
         if dosya not in self.dosyalar:
@@ -65,7 +71,7 @@ class _JsAdlari:
 def _toplama_dosyasi(isim: str | None, sinif: str | None = None) -> str:
     """Yüklenemeyen dosyanın JUnit'teki adından yolu: Python "test_posts" → tests/test_posts.py; JS'te ad zaten yoldur.
     C#'ta derlenmeyen dosyanın adı sınıf alanındadır: "DepoTests.cs" → tests/DepoTests.cs."""
-    if sinif and sinif.endswith(".cs"):
+    if sinif and sinif.endswith((".cs", ".php")):
         return sinif if sinif.startswith("tests/") else f"tests/{sinif}"
     if not isim:
         return "?"
@@ -77,6 +83,11 @@ def _vaka_anahtari(t: dict, js_adi: _JsAdlari, parametresiz: bool = True) -> str
     (parametresiz=True ise [1-2] gibi durum kimliği atılır). JS: sinif test dosyasının yoludur."""
     if "/" in t["sinif"]:
         return anahtar(t["sinif"], js_adi(t["sinif"], t["isim"]) if parametresiz else t["isim"])
+    if js_adi.php:
+        # PHP: "KargoTakip.Testler.DesiTest" + "testX with data set #1" → tests/DesiTest.php::DesiTest::testX
+        kisa = t["sinif"].rsplit(".", 1)[-1]
+        dosya, sinif = js_adi.cs.get(t["sinif"]) or js_adi.cs.get(kisa) or (f"tests/{kisa}.php", kisa)
+        return anahtar(dosya, f"{sinif}::{denetim_php.vaka_adi(t['isim'], parametresiz)}")
     if js_adi.csharp:
         # C#: "StokTakip.Tests.DepoTests" + "Dus(adet: 1)" → tests/DepoTests.cs::DepoTests.Dus
         dosya, zincir = js_adi.cs.get(t["sinif"]) or (f"tests/{t['sinif'].rsplit('.', 1)[-1]}.cs",
@@ -192,6 +203,8 @@ def yardimcilarla(icerik: str, test_kaynagi: str | None, yol: str | None = None)
     Ör. yazi_olustur() içindeki client.post("/posts") böylece testin çağrısı sayılır. yol .py değilse JS ya da C#."""
     if yol is not None and yol.endswith(".cs"):
         return denetim_cs.yardimcilarla(icerik, test_kaynagi, yol)
+    if yol is not None and yol.endswith(".php"):
+        return denetim_php.yardimcilarla(icerik, test_kaynagi, yol)
     if yol is not None and not yol.endswith(".py"):
         return denetim_js.yardimcilarla(icerik, test_kaynagi, yol)
     if not test_kaynagi:
@@ -274,7 +287,7 @@ def _ham_boyut(junit_kosusu: dict, kapsama_kosusu: dict) -> int:
 class Dogrulayici:
     def __init__(self, oturum: Oturum, harita: dict, calisma: Path | str):
         self.oturum, self.harita = oturum, harita
-        self.kosucu = {"js": "Jest", "csharp": "xUnit"}.get(harita.get("dil"), "pytest")
+        self.kosucu = {"js": "Jest", "csharp": "xUnit", "php": "PHPUnit"}.get(harita.get("dil"), "pytest")
         self.calisma = Path(calisma)
         self.calisma.mkdir(parents=True, exist_ok=True)
         self._sayac = 0

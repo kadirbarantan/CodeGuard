@@ -79,6 +79,11 @@ def _test_cagrilari(test_dosyalari: list[dict]) -> list[tuple[str, set[str], set
 
             testler += denetim_cs.cagri_ozeti(f["kod"], f["yol"])
             continue
+        if f["yol"].endswith(".php"):
+            from app.motor.birim import denetim_php
+
+            testler += denetim_php.cagri_ozeti(f["kod"], f["yol"])
+            continue
         if not f["yol"].endswith(".py"):
             from app.motor.birim import denetim_js  # tree-sitter yalnızca JS raporunda gerekir
 
@@ -131,7 +136,8 @@ def kod_yorumu(harita: dict, sonuc: dict, proje: str, yorum: dict | None = None)
     birimler = {b["id"]: b for b in harita["birimler"]}
     testler = _test_cagrilari(sonuc.get("test_dosyalari", []))
     y = yorum or {"ozet": "", "dosyalar": {}, "birimler": {}}
-    dil_adi, belge_adi = {"js": ("JavaScript / TypeScript", "JSDoc"), "csharp": ("C#", "XML belge yorumu")}.get(
+    dil_adi, belge_adi = {"js": ("JavaScript / TypeScript", "JSDoc"), "csharp": ("C#", "XML belge yorumu"),
+                            "php": ("PHP", "PHPDoc")}.get(
         harita.get("dil"), ("Python", "docstring"))
     dosyalar = []
     for d in harita["dosyalar"]:

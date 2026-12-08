@@ -82,6 +82,7 @@ SISTEM = """Sen İçgörü Ajanı'sın: bir yazılım projesinin kodunu Türkçe
 - Sonucu yalnızca save_commentary aracıyla, tek çağrıda gönder."""
 SISTEM_JS = SISTEM.replace("Belge metni (docstring)", "Belge metni (JSDoc)")
 SISTEM_CS = SISTEM.replace("Belge metni (docstring)", "Belge metni (/// XML belge yorumu)")
+SISTEM_PHP = SISTEM.replace("Belge metni (docstring)", "Belge metni (PHPDoc)")
 
 
 def _satirlar(madde: dict) -> list[int]:
@@ -132,7 +133,7 @@ def icgoru_yaz(llm: LLMIstemcisi, kok: Path | str, harita: dict, sonuc: dict, pr
     dosyalar = sorted({b["dosya"] for b in islevler})
     kaynaklar, _, _ = istemler.kaynak_paketi(kok, harita, birim_idleri, sinir=KAYNAK_SINIRI)
 
-    sistem = {"js": SISTEM_JS, "csharp": SISTEM_CS}.get(harita.get("dil"), SISTEM)
+    sistem = {"js": SISTEM_JS, "csharp": SISTEM_CS, "php": SISTEM_PHP}.get(harita.get("dil"), SISTEM)
     konusma = llm.konusma(AJAN, sistem, [YORUM_ARACI], tur=sonuc.get("tur_sayisi"))
     yanit = konusma.gonder(icgoru_mesaji(proje, harita, kaynaklar, sonuc, birim_idleri, dosyalar), zorunlu=["save_commentary"])
     cagri = next((c for c in yanit.arac_cagrilari if c.ad == "save_commentary"), None)

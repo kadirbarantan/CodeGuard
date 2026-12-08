@@ -198,8 +198,8 @@ def main() -> int:
                              help="K7 karşılaştırması: testler bir kez yazılıp çalıştırılır, geri bildirim ve "
                                   "düzeltme yok (--tur yok sayılır)")
     ayristirici.add_argument("--alan", default="web", choices=["web", "genel", "oyun", "mobil", "diger"], help="yazılım alanı (K2)")
-    ayristirici.add_argument("--dil", choices=["python", "js", "csharp"],
-                             help="projenin dili (varsayılan: package.json varsa js, .csproj/.sln varsa csharp, yoksa python)")
+    ayristirici.add_argument("--dil", choices=["python", "js", "csharp", "php"],
+                             help="projenin dili (varsayılan: package.json varsa js, .csproj/.sln varsa csharp, composer.json varsa php, yoksa python)")
     ayristirici.add_argument("--karsilastir", help="bilinen hatalar dosyası (varsayılan: ornekler/<proje>-bilinen-hatalar.json)")
     ayristirici.add_argument("--cikti", help="çıktı klasörü (varsayılan: ajan-ciktilari/<tarih-saat>-<proje>)")
     # Yalnızca bulut testinde gerekti (kapsayıcılar köprü ağından dışarı çıkamıyordu)
@@ -212,7 +212,8 @@ def main() -> int:
         return 2
     proje = kaynak.name
     dil = secenek.dil or ("js" if (kaynak / "package.json").is_file()
-                          else "csharp" if any(kaynak.glob("*.csproj")) or any(kaynak.glob("*.sln")) else "python")
+                          else "csharp" if any(kaynak.glob("*.csproj")) or any(kaynak.glob("*.sln"))
+                          else "php" if (kaynak / "composer.json").is_file() else "python")
     ek = "-tek-atis" if secenek.tek_atis else ""
     cikti = Path(secenek.cikti) if secenek.cikti else BACKEND / "ajan-ciktilari" / f"{datetime.now():%Y%m%d-%H%M%S}-{proje}{ek}"
     cikti.mkdir(parents=True, exist_ok=True)
@@ -248,7 +249,8 @@ def main() -> int:
         grup = f"[Tur {o['round']}/{o['maxRounds']}]"
         print(f"{grup} {o['agent']} · {o['kind']}: {o['message']}", flush=True)
 
-    print(f"Proje: {kaynak}" + {"js": " · Dil: JavaScript / TypeScript (Jest)", "csharp": " · Dil: C# (xUnit)"}.get(dil, "")
+    print(f"Proje: {kaynak}" + {"js": " · Dil: JavaScript / TypeScript (Jest)", "csharp": " · Dil: C# (xUnit)",
+                                     "php": " · Dil: PHP (PHPUnit)"}.get(dil, "")
           + (" · Kip: tek atış (K7; tek tur, geri bildirim yok)" if secenek.tek_atis else "") + "\n")
     baslangic = time.monotonic()
     try:

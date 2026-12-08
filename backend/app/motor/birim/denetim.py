@@ -16,7 +16,7 @@ Doğrulayıcı testleri çalıştırmadan önce her dosyayı denetler:
 Reddedilen testler dosyadan çıkarılır ve nedeniyle birlikte sonraki turda ajana bildirilir.
 Olası Hata kilidi (K6: "test koda uydurulmaz") için yardımcılar da burada: fonksiyon_kaynagi, ayni_test_mi, fonksiyonu_koy.
 Buradaki kurallar Python'a özgüdür. JS/TS testleri (tests/<ad>.test.js) aynı arayüzle denetim_js.py'ye, C# testleri
-(tests/<Ad>Tests.cs) denetim_cs.py'ye gider: fonksiyonlar dosya yolundan (`yol`) dili anlar; yol verilmezse Python.
+(tests/<Ad>Tests.cs) denetim_cs.py'ye, PHP testleri (tests/<Ad>Test.php) denetim_php.py'ye gider: fonksiyonlar dosya yolundan (`yol`) dili anlar; yol verilmezse Python.
 """
 from __future__ import annotations
 
@@ -43,10 +43,14 @@ def _js(yol: str | None) -> bool:
 
 
 def _dil_modulu(yol: str):
-    """Python dışı test dosyasının denetim modülü: .cs → denetim_cs (xUnit), diğerleri → denetim_js (Jest)."""
+    """Python dışı test dosyasının denetim modülü: .cs → denetim_cs (xUnit), .php → denetim_php (PHPUnit),
+    diğerleri → denetim_js (Jest)."""
     if yol.endswith(".cs"):
         from app.motor.birim import denetim_cs
         return denetim_cs
+    if yol.endswith(".php"):
+        from app.motor.birim import denetim_php
+        return denetim_php
     from app.motor.birim import denetim_js
     return denetim_js
 
@@ -69,6 +73,9 @@ def yol_duzelt(yol: str, dil: str = "python") -> str | None:
     if dil == "csharp":
         from app.motor.birim import denetim_cs
         return denetim_cs.yol_duzelt(yol)
+    if dil == "php":
+        from app.motor.birim import denetim_php
+        return denetim_php.yol_duzelt(yol)
     yol = (yol or "").strip().replace("\\", "/")
     while yol.startswith("./"):
         yol = yol[2:]

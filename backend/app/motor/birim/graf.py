@@ -107,7 +107,7 @@ class Baglam:
 
     @property
     def kosucu(self) -> str:
-        return {"js": "Jest", "csharp": "xUnit"}.get(self.dil, "pytest")
+        return {"js": "Jest", "csharp": "xUnit", "php": "PHPUnit"}.get(self.dil, "pytest")
 
     def test_edilebilirler(self) -> list[dict]:
         return [b for b in self.harita["birimler"] if b["tur"] != "sinif" and b.get("hedef") and b.get("test_edilebilir")]
@@ -159,6 +159,16 @@ def birim_coz(birimler: dict[str, dict], metin: str) -> dict | None:
         for yol in _modul_yolu(modul):
             if f"{yol}::{ad}" in birimler:
                 return birimler[f"{yol}::{ad}"]
+    # PHP: "Desi::hesapla" / "KargoTakip\\Desi::hesapla" / "src/Desi.php::Desi::hesapla" → Desi.hesapla
+    if "\\" in metin or re.search(r"(?:^|::)[A-Za-z_]\w*::[A-Za-z_]\w*$", metin):
+        on, ayrac, son = metin.rpartition(".php::")
+        govde = (son if ayrac else metin).replace("\\", "/")
+        php_ad = ".".join(p.rsplit("/", 1)[-1] for p in govde.split("::"))
+        if ayrac and (x := birimler.get(f"{on}.php::{php_ad}")):
+            return x
+        adaylar = [x for x in birimler.values() if x["tam_ad"] == php_ad]
+        if len(adaylar) == 1:
+            return adaylar[0]
     # C#: ad alanıyla yazılmış ("StokTakip.Depo.Dus" → Depo.Dus); öndeki parçalar atılarak aranır
     parcalar = metin.split("::")[-1].split(".")
     for i in range(1, len(parcalar) - 1):
@@ -238,11 +248,42 @@ def _cs_test_bul(metin: str, dosyalar: dict[str, str]) -> str | None:
     return None
 
 
+def _php_test_bul(metin: str, dosyalar: dict[str, str]) -> str | None:
+    """PHP test adını anahtara çevirir. Kabul edilenler: "tests/DesiTest.php::DesiTest::testX", "DesiTest::testX",
+    ad alanlı "KargoTakip\\Testler\\DesiTest::testX", "DesiTest.testX", "testX" (tek eşleşmeyse),
+    data provider'lı "testX with data set #1"."""
+    metin = re.sub(r"\s+with data set .*$|\(.*\)\s*$", "", (metin or "").strip())
+    dosya_parcasi = ""
+    if ".php::" in metin:
+        dosya_parcasi, _, metin = metin.partition(".php::")
+        dosya_parcasi += ".php"
+    metin = metin.replace("\\", "/").split("/")[-1].strip()  # ad alanı atılır
+    if "::" not in metin and "." in metin:
+        sinif, _, yontem = metin.rpartition(".")
+        metin = f"{sinif.rsplit('.', 1)[-1]}::{yontem}"
+    adlar = [(yol, ad) for yol, icerik in dosyalar.items() if yol.endswith(".php")
+             and (not dosya_parcasi or posixpath.basename(yol) == posixpath.basename(dosya_parcasi.replace("\\", "/")))
+             for ad in test_adlari(icerik, yol)]
+    for yol, ad in adlar:
+        if ad == metin:
+            return anahtar(yol, ad)
+    # Sınıf yazılmamış ya da yanlış: metot adıyla tek eşleşme
+    sinif, _, yontem = metin.rpartition("::")
+    adaylar = [(yol, ad) for yol, ad in adlar if ad.split("::")[-1] == yontem and (not sinif or ad.split("::")[0] == sinif)]
+    if len(adaylar) != 1:
+        adaylar = [(yol, ad) for yol, ad in adlar if ad.split("::")[-1] == yontem]
+    if len(adaylar) == 1:
+        return anahtar(*adaylar[0])
+    return None
+
+
 def _test_bul(metin: str, dosyalar: dict[str, str]) -> str | None:
     """Ajanın yazdığı test adını anahtara çevirir: "test_x", "TestA::test_x", "tests/test_posts.py::test_x" …
     JS/TS test dosyalarında _js_test_bul, C#'ta _cs_test_bul."""
     if any(y.endswith(".cs") for y in dosyalar):
         return _cs_test_bul(metin, dosyalar)
+    if any(y.endswith(".php") for y in dosyalar):
+        return _php_test_bul(metin, dosyalar)
     if any(not y.endswith(".py") for y in dosyalar):
         return _js_test_bul(metin, dosyalar)
     metin = (metin or "").strip().split("[")[0]
@@ -271,7 +312,10 @@ _KENDI_HATASI = re.compile(
     r"|AttributeError|ReferenceError)\b"
     r"|fixture '[^']*' not found|collection failure|Cannot find module|is not (?:a function|defined|a constructor|iterable)"
     # C#: derleme hatası; testin kendi kurulumundaki tür / üye hataları
-    r"|\berror CS\d{4}\b|^System\.(?:MissingMethodException|MissingMemberException|TypeLoadException|InvalidCastException)\b")
+    r"|\berror CS\d{4}\b|^System\.(?:MissingMethodException|MissingMemberException|TypeLoadException|InvalidCastException)\b"
+    # PHP: tanımsız metot / fonksiyon / sınıf, eksik argüman, sözdizimi
+    r"|^Error: (?:Call to undefined (?:method|function)|Class \"[^\"]*\" not found|Cannot instantiate)"
+    r"|^(?:ArgumentCountError|ParseError)\b")
 
 
 def testin_kendi_hatasi_mi(mesaj: str) -> bool:
@@ -542,6 +586,7 @@ _YOL_KURALI = {
     "python": "yalnızca tests/test_<ad>.py ve tests/conftest.py yazılabilir",
     "js": "yalnızca tests/<ad>.test.js yazılabilir; TypeScript projede tests/<ad>.test.ts",
     "csharp": "yalnızca tests/<Ad>Tests.cs yazılabilir (ör. Depo.cs → tests/DepoTests.cs)",
+    "php": "yalnızca tests/<Ad>Test.php yazılabilir (ör. src/Desi.php → tests/DesiTest.php; sınıf adı dosya adıyla aynı)",
 }
 
 

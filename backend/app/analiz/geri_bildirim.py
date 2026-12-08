@@ -298,7 +298,7 @@ def kapsama_geri_bildirimi(harita: dict, ozet: dict) -> dict:
     if not kapsama:
         return sonuc
     sonuc["kapsama"] = {"satir_yuzde": kapsama["satir_yuzde"], "dal_yuzde": kapsama["dal_yuzde"]}
-    js = harita.get("dil") in ("js", "csharp")  # koşul yazılışı süslü parantezli dillerde aynı: if (x > 0)
+    js = harita.get("dil") in ("js", "csharp", "php")  # koşul yazılışı süslü parantezli dillerde aynı: if (x > 0)
 
     birimler_dosyada: dict[str, list[dict]] = {}
     for birim in harita["birimler"]:

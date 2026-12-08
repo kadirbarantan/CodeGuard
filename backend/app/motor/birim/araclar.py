@@ -198,13 +198,35 @@ YAZMA_ARACI_CS = _js(YAZMA_ARACI, {
 })
 
 
+
+# ── PHP (PHPUnit) ─────────────────────────────────────────────────────────
+
+_PHP_BIRIM = "Birim kimliği, haritadaki gibi: <klasör>/<Dosya>.php::<Sınıf>.<metot> ya da fonksiyon için <klasör>/<dosya>.php::<fonksiyon>"
+_PHP_TEST = "Testin tam adı: test sınıfı ve metot, PHPUnit'teki gibi, ör. <Sınıf>Test::test<Metot>BosGirdideHataVerir"
+
+PLAN_ARACI_PHP = _js(PLAN_ARACI, {("properties", "units", "items", "properties", "unit"): _PHP_BIRIM})
+KAYNAK_ARACI_PHP = _js(KAYNAK_ARACI, {
+    ("properties", "unit_ids"): "Birim kimlikleri (ör. <klasör>/<Dosya>.php::<Sınıf>.<metot>, <klasör>/<Dosya>.php::<Sınıf>) "
+                                "ya da dosya yolları (ör. <klasör>/<Dosya>.php)",
+})
+YAZMA_ARACI_PHP = _js(YAZMA_ARACI, {
+    ("properties", "files", "items", "properties", "path"): "tests/<Dosya>Test.php",
+    ("properties", "files", "items", "properties", "content"): "Dosyanın tam içeriği (PHP, PHPUnit).",
+    ("properties", "suspected_bugs", "items", "properties", "test"): _PHP_TEST,
+    ("properties", "suspected_bugs", "items", "properties", "unit"):
+        "Hatalı olduğunu düşündüğün birim, ör. <klasör>/<Dosya>.php::<Sınıf>.<metot>",
+    ("properties", "retracted_bugs", "items", "properties", "test"): _PHP_TEST,
+    ("properties", "fixed_tests", "items", "properties", "test"): _PHP_TEST,
+})
+
+
 def plan_araci(dil: str = "python") -> Arac:
-    return {"js": PLAN_ARACI_JS, "csharp": PLAN_ARACI_CS}.get(dil, PLAN_ARACI)
+    return {"js": PLAN_ARACI_JS, "csharp": PLAN_ARACI_CS, "php": PLAN_ARACI_PHP}.get(dil, PLAN_ARACI)
 
 
 def kaynak_araci(dil: str = "python") -> Arac:
-    return {"js": KAYNAK_ARACI_JS, "csharp": KAYNAK_ARACI_CS}.get(dil, KAYNAK_ARACI)
+    return {"js": KAYNAK_ARACI_JS, "csharp": KAYNAK_ARACI_CS, "php": KAYNAK_ARACI_PHP}.get(dil, KAYNAK_ARACI)
 
 
 def yazma_araci(dil: str = "python") -> Arac:
-    return {"js": YAZMA_ARACI_JS, "csharp": YAZMA_ARACI_CS}.get(dil, YAZMA_ARACI)
+    return {"js": YAZMA_ARACI_JS, "csharp": YAZMA_ARACI_CS, "php": YAZMA_ARACI_PHP}.get(dil, YAZMA_ARACI)
