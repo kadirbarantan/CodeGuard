@@ -169,10 +169,15 @@ def birim_coz(birimler: dict[str, dict], metin: str) -> dict | None:
         adaylar = [x for x in birimler.values() if x["tam_ad"] == php_ad]
         if len(adaylar) == 1:
             return adaylar[0]
-    # C#: ad alanıyla yazılmış ("StokTakip.Depo.Dus" → Depo.Dus); öndeki parçalar atılarak aranır
+    # C#: ad alanıyla yazılmış ("StokTakip.Depo.Dus" → Depo.Dus); öndeki parçalar atılarak aranır.
+    # PHP ad alanlı fonksiyon da noktayla gelebilir ("src/f.php::KargoTakip.teslimTarihi" → teslimTarihi); tek ada
+    # inildiğinde dosya yazılmışsa aday o dosyadan olmalı.
+    dosya = metin.split("::", 1)[0] if "::" in metin else None
     parcalar = metin.split("::")[-1].split(".")
-    for i in range(1, len(parcalar) - 1):
-        adaylar = [x for x in birimler.values() if x["tam_ad"] == ".".join(parcalar[i:])]
+    for i in range(1, len(parcalar)):
+        tam = ".".join(parcalar[i:])
+        adaylar = [x for x in birimler.values() if x["tam_ad"] == tam
+                   and (i < len(parcalar) - 1 or (dosya and x["id"] == f"{dosya}::{tam}"))]
         if len(adaylar) == 1:
             return adaylar[0]
     if "::" in metin:  # dosya yanlış ama ad tek: yalnızca adla
