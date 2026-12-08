@@ -1,0 +1,28 @@
+:root { --ana: #2f5fd0; --hata: #b42318; --basari: #067647; --kenar: #d0d5dd; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, sans-serif; color: #1d2939; background: #f9fafb; }
+header { background: #fff; border-bottom: 1px solid var(--kenar); }
+nav { max-width: 860px; margin: 0 auto; display: flex; gap: 16px; align-items: center; padding: 12px 16px; flex-wrap: wrap; }
+nav .logo { font-weight: 700; margin-right: auto; color: var(--ana); text-decoration: none; }
+nav a { color: #344054; }
+main { max-width: 860px; margin: 24px auto; padding: 0 16px; }
+form { display: grid; gap: 12px; max-width: 420px; }
+label { display: grid; gap: 4px; font-weight: 600; }
+input, select, textarea { font: inherit; padding: 8px 10px; border: 1px solid var(--kenar); border-radius: 6px; }
+button { font: inherit; padding: 8px 14px; border-radius: 6px; border: 1px solid var(--ana); background: var(--ana); color: #fff; cursor: pointer; }
+button.ikincil { background: #fff; color: var(--ana); }
+.ipucu { font-weight: 400; font-size: 0.85rem; color: #667085; }
+.hata { color: var(--hata); min-height: 1.2em; }
+.basari { color: var(--basari); }
+.gorev-listesi { list-style: none; padding: 0; display: grid; gap: 8px; }
+.gorev-listesi li { display: flex; gap: 10px; align-items: center; background: #fff; border: 1px solid var(--kenar); border-radius: 6px; padding: 8px 12px; }
+.gorev-listesi li.tamam span { text-decoration: line-through; color: #98a2b3; }
+.gorev-listesi .oncelik { margin-left: auto; font-size: 0.8rem; color: #475467; }
+.filtreler { display: flex; gap: 8px; margin: 16px 0 8px; }
+.filtreler button[aria-pressed="true"] { background: var(--ana); color: #fff; }
+.filtreler button { background: #fff; color: var(--ana); }
+.urun-listesi, .sepet-listesi { list-style: none; padding: 0; display: grid; gap: 8px; }
+.urun-listesi li, .sepet-listesi li { display: flex; gap: 10px; align-items: center; background: #fff; border: 1px solid var(--kenar); border-radius: 6px; padding: 8px 12px; }
+.urun-listesi .fiyat, .sepet-listesi .tutar { margin-left: auto; font-weight: 600; }
+.ozet { display: grid; gap: 4px; max-width: 420px; margin: 16px 0; }
+.ozet div { display: flex; justify-content: space-between; }

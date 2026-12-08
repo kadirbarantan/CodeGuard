@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rezervasyon · Köşe Kafe</title>
+  <link rel="stylesheet" href="stil.css">
+</head>
+<body>
+  <header>
+    <nav aria-label="Ana menü">
+      <a class="logo" href="index.html">Köşe Kafe</a>
+      <a href="menu.html">Menü</a>
+      <a href="sepet.html">Sepetim</a>
+      <a href="rezervasyon.html">Rezervasyon</a>
+      <a href="giris.html">Giriş yap</a>
+      <a href="uye-ol.html">Üye ol</a>
+    </nav>
+  </header>
+  <main>
+    <h1>Masa rezervasyonu</h1>
+    <form id="rez-formu" novalidate>
+      <label>Ad soyad *
+        <input id="rez-ad" name="ad" autocomplete="name">
+      </label>
+      <label>Tarih *
+        <span class="ipucu">Geçmiş bir tarih seçilemez.</span>
+        <input id="rez-tarih" name="tarih" type="date">
+      </label>
+      <label>Saat
+        <select id="rez-saat" name="saat">
+          <option>10:00</option><option>12:00</option><option selected>14:00</option>
+          <option>16:00</option><option>18:00</option><option>20:00</option>
+        </select>
+      </label>
+      <label>Kişi sayısı *
+        <span class="ipucu">En az 1, en fazla 8 kişi</span>
+        <input id="rez-kisi" name="kisi" type="number" value="2">
+      </label>
+      <label>Not
+        <textarea id="rez-not" name="not" rows="3" maxlength="200"></textarea>
+        <span class="ipucu" id="rez-sayac">0 / 200</span>
+      </label>
+      <p class="hata" id="rez-hata" role="alert"></p>
+      <button type="submit">Rezervasyon yap</button>
+    </form>
+    <p class="basari" id="rez-sonuc" role="status"></p>
+  </main>
+  <script src="ortak.js"></script>
+  <script src="rezervasyon.js"></script>
+</body>
+</html>

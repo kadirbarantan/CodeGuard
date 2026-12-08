@@ -1,0 +1,16 @@
+{
+  "name": "otopark-ucret",
+  "version": "1.0.0",
+  "description": "Otopark giriş-çıkış kaydı ve ücret hesaplama",
+  "main": "src/index.js",
+  "private": true,
+  "scripts": {
+    "test": "jest"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "jest": "^30.5.2"
+  }
+}

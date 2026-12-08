@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sepetim · Köşe Kafe</title>
+  <link rel="stylesheet" href="stil.css">
+</head>
+<body>
+  <header>
+    <nav aria-label="Ana menü">
+      <a class="logo" href="index.html">Köşe Kafe</a>
+      <a href="menu.html">Menü</a>
+      <a href="sepet.html">Sepetim</a>
+      <a href="rezervasyon.html">Rezervasyon</a>
+      <a href="giris.html">Giriş yap</a>
+      <a href="uye-ol.html">Üye ol</a>
+    </nav>
+  </header>
+  <main>
+    <h1>Sepetim</h1>
+    <p>Siparişi tamamlamak için giriş yapmalısın; giriş yapmadan bu sayfa açılmaz.</p>
+    <ul class="sepet-listesi" id="sepet" aria-label="Sepetteki ürünler"></ul>
+    <p id="sepet-bos">Sepetin boş. <a href="menu.html">Menüye dön</a></p>
+    <form id="kupon-formu" novalidate>
+      <label>Kupon kodu
+        <span class="ipucu">KAHVE10 kodu ara toplamdan %10 indirim sağlar.</span>
+        <input id="kupon" name="kupon" autocomplete="off">
+      </label>
+      <p class="hata" id="kupon-hata" role="alert"></p>
+      <button type="submit" class="ikincil">Kuponu uygula</button>
+    </form>
+    <p class="ipucu">Ara toplamı 200 TL ve üzeri olan siparişlerde teslimat ücretsiz; altındaki siparişlerde teslimat ücreti 25 TL.</p>
+    <div class="ozet" aria-label="Sipariş özeti">
+      <div><span>Ara toplam</span><span id="ara-toplam">0 TL</span></div>
+      <div><span>İndirim</span><span id="indirim">0 TL</span></div>
+      <div><span>Teslimat</span><span id="teslimat">0 TL</span></div>
+      <div><strong>Toplam</strong><strong id="toplam">0 TL</strong></div>
+    </div>
+    <button type="button" id="siparis-ver">Siparişi tamamla</button>
+    <p class="basari" id="siparis-sonuc" role="status"></p>
+    <button type="button" class="ikincil" id="cikis">Çıkış yap</button>
+  </main>
+  <script src="ortak.js"></script>
+  <script src="sepet.js"></script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+{
+  "proje": "maas-bordro",
+  "aciklama": "Belge metni (PHPDoc) ile kodun gerçek davranışı arasındaki farklar. Ayrıntı: README.md.",
+  "hatalar": [
+    {"no": 1, "dosya": "src/Calisan.php", "satir": 44, "birim": "src/Calisan.php::Calisan.kidemYili", "ozet": "Kıdem gün sayısı 365'e bölünerek bulunuyor; artık yıllar yüzünden yıl dönümünden önce yıl dolmuş sayılıyor (2026-03-01 → 2030-02-28: 3 yerine 4)."},
+    {"no": 2, "dosya": "src/IzinHesap.php", "satir": 43, "birim": "src/IzinHesap.php::IzinHesap.yillikIzinGunu", "ozet": "18 yaş ve altına en az 20 gün kuralı uygulanmıyor; yalnızca 50 yaş ve üstü kuralı var (17 yaş, 2 yıl: 20 yerine 14)."},
+    {"no": 3, "dosya": "src/Bordro.php", "satir": 41, "birim": "src/Bordro.php::Bordro.gelirVergisi", "ozet": "Gelir vergisi dilimli değil; matrahın tamamına düştüğü dilimin oranı uygulanıyor (30.000 TL: 5.000 yerine 6.000)."},
+    {"no": 4, "dosya": "src/Bordro.php", "satir": 69, "birim": "src/Bordro.php::Bordro.netMaas", "ozet": "Damga vergisi brüt yerine gelir vergisi matrahından hesaplanıyor; net maaş fazla çıkıyor (20.000 TL brüt: damga 151,80 yerine 129,03)."},
+    {"no": 5, "dosya": "src/yardimci.php", "satir": 19, "birim": "src/yardimci.php::fazlaMesaiUcreti", "ozet": "Negatif saat denetlenmiyor; InvalidArgumentException yerine negatif ücret dönüyor (200 TL, -2 saat → -600)."}
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "proje": "sepet-hesaplama",
+  "aciklama": "Belge metni (docstring) ile kodun gerçek davranışı arasındaki farklar. Ayrıntı: README.md.",
+  "hatalar": [
+    {"no": 1, "dosya": "sepet/para.py", "satir": 10, "birim": "sepet/para.py::yuvarla", "ozet": "Yarım kuruş yukarı yuvarlanmıyor; round() kullanılıyor (0.125 → 0.12, 2.675 → 2.67)."},
+    {"no": 2, "dosya": "sepet/sepet.py", "satir": 19, "birim": "sepet/sepet.py::Sepet.ekle", "ozet": "Sepette olan ürün yeniden eklenince adet artmıyor, üzerine yazılıyor (2 + 3 → 3)."},
+    {"no": 3, "dosya": "sepet/sepet.py", "satir": 32, "birim": "sepet/sepet.py::Sepet.cikar", "ozet": "Adedi sıfıra inen ürün sepetten kaldırılmıyor; sepet boş sayılmıyor."},
+    {"no": 4, "dosya": "sepet/kdv.py", "satir": 12, "birim": "sepet/kdv.py::kdv_orani", "ozet": "Bilinmeyen kategori ValueError fırlatmıyor; sessizce %20 kullanılıyor."},
+    {"no": 5, "dosya": "sepet/kupon.py", "satir": 32, "birim": "sepet/kupon.py::indirim_tutari", "ozet": "En az tutar dahil değil (<= yerine < olmalı); SABIT50 tam 200 TL'de indirim vermiyor."},
+    {"no": 6, "dosya": "sepet/hesap.py", "satir": 33, "birim": "sepet/hesap.py::siparis_ozeti", "ozet": "Kargo eşiği indirimli tutara değil indirim öncesi ara toplama göre belirleniyor; indirimle 500 TL'nin altına düşen sepette kargo ücretsiz kalıyor."}
+  ]
+}

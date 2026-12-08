@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Üye ol · Köşe Kafe</title>
+  <link rel="stylesheet" href="stil.css">
+</head>
+<body>
+  <header>
+    <nav aria-label="Ana menü">
+      <a class="logo" href="index.html">Köşe Kafe</a>
+      <a href="menu.html">Menü</a>
+      <a href="sepet.html">Sepetim</a>
+      <a href="rezervasyon.html">Rezervasyon</a>
+      <a href="giris.html">Giriş yap</a>
+      <a href="uye-ol.html">Üye ol</a>
+    </nav>
+  </header>
+  <main>
+    <h1>Üye ol</h1>
+    <form id="uye-formu" novalidate>
+      <label>Ad soyad *
+        <input id="uye-ad" name="ad" autocomplete="name">
+      </label>
+      <label>E-posta *
+        <input id="uye-eposta" name="eposta" type="email" autocomplete="email">
+      </label>
+      <label>Şifre *
+        <span class="ipucu">En az 8 karakter</span>
+        <input id="uye-sifre" name="sifre" type="password" autocomplete="new-password">
+      </label>
+      <label>Şifre (tekrar) *
+        <input id="uye-sifre2" name="sifre2" type="password" autocomplete="new-password">
+      </label>
+      <p class="hata" id="uye-hata" role="alert"></p>
+      <button type="submit">Üye ol</button>
+    </form>
+    <p>Zaten üye misin? <a href="giris.html">Giriş yap</a></p>
+  </main>
+  <script src="ortak.js"></script>
+  <script src="uye-ol.js"></script>
+</body>
+</html>
