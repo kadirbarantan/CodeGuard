@@ -6,11 +6,12 @@ backend klasöründe, .venv açıkken ve Docker Desktop çalışırken:
     python araclar/sandbox_dene.py ornekler/blog-api sandbox/python/guvenlik-testleri
     python araclar/sandbox_dene.py ornekler/blog-api ornekler/blog-api-referans-testler --geri-bildirim
     python araclar/sandbox_dene.py sandbox/js/guvenlik-testleri sandbox/js/guvenlik-testleri --dil js
+    python araclar/sandbox_dene.py sandbox/csharp/guvenlik-testleri/proje sandbox/csharp/guvenlik-testleri/testler --dil csharp
 
 İlk argüman test edilecek proje, ikincisi testlerin klasörü. Betik projenin bağımlılıklarını kurar,
 testleri ağı kapalı bir kapsayıcıda çalıştırır ve sonucu yazar: kaç test geçti / kaldı, kapsama,
 kapsanmayan satırlar. --json ile özetin tamamını JSON olarak verir.
---dil: python ya da js; verilmezse test dosyalarından anlaşılır (*.test.js / *.test.ts → js).
+--dil: python, js ya da csharp; verilmezse test dosyalarından anlaşılır (*.cs → csharp, *.test.js / *.test.ts → js).
 --geri-bildirim: sonucu Kod Haritası'yla birleştirip ajanın bir sonraki turda göreceği metni yazar
 (K4 "Doğrula") ve ham çıktıyla boyutunu karşılaştırır (token tasarrufu, K12).
 """
@@ -31,11 +32,14 @@ DURUM_METNI = {
     "zaman_asimi": "ZAMAN AŞIMI (süre doldu, kapsayıcı durduruldu)",
     "bellek_asimi": "BELLEK AŞIMI (kapsayıcı bellek sınırını aştı)",
     "calisma_hatasi": "ÇALIŞMA HATASI (test aracı sonuç üretemedi)",
+    "derleme_hatasi": "DERLEME HATASI (projenin kodu derlenmedi; testler çalışmadı)",
 }
 
 
 def dil_bul(testler: str) -> str:
-    """Test klasöründe JS/TS test dosyası varsa "js", yoksa "python"."""
+    """Test klasöründe C# dosyası varsa "csharp", JS/TS test dosyası varsa "js", yoksa "python"."""
+    if any(Path(testler).rglob("*.cs")):
+        return "csharp"
     for yol in Path(testler).rglob("*"):
         if yol.is_file() and any(yol.name.endswith(f".{tur}.{uzanti}") for tur in ("test", "spec")
                                  for uzanti in ("js", "jsx", "mjs", "cjs", "ts", "tsx", "mts", "cts")):
@@ -51,6 +55,11 @@ def yazdir(sonuc: dict) -> None:
         print(f"Kurulum: {kurulum['durum']} ({kurulum.get('sure_sn')} sn)")
     print(f"Durum: {DURUM_METNI.get(sonuc['durum'], sonuc['durum'])}", end="")
     print(f" ({sonuc['test']['sure_sn']} sn)" if sonuc.get("test") else "")
+    derleme = sonuc.get("derleme")
+    if derleme:  # C#: testlerden önce derleme
+        print(f"Derleme: {derleme.get('durum')} ({derleme.get('sure_sn')} sn, {derleme.get('deneme')} deneme)")
+        for hata in derleme.get("hatalar") or []:
+            print(f"  {hata['dosya']}({hata['satir']},{hata['sutun']}): {hata['kod']}: {hata['mesaj']}")
 
     ozet = sonuc.get("ozet") or {}
     testler, kapsama = ozet.get("testler"), ozet.get("kapsama")
@@ -105,7 +114,7 @@ def main() -> int:
     ayristirici.add_argument("--sure", type=int, default=60, help="test aşamasının en fazla süresi, sn (varsayılan 60)")
     ayristirici.add_argument("--json", action="store_true", help="özetin tamamını JSON olarak yaz")
     ayristirici.add_argument("--geri-bildirim", action="store_true", help="ajanın göreceği geri bildirimi de yaz")
-    ayristirici.add_argument("--dil", choices=["python", "js"], help="sandbox dili (verilmezse test dosyalarından anlaşılır)")
+    ayristirici.add_argument("--dil", choices=["python", "js", "csharp"], help="sandbox dili (verilmezse test dosyalarından anlaşılır)")
     # Yalnızca bulut testinde gerekti (kapsayıcılar köprü ağından dışarı çıkamıyordu)
     ayristirici.add_argument("--kurulum-agi", default="bridge", help=argparse.SUPPRESS)
     secenek = ayristirici.parse_args()
