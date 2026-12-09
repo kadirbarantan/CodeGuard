@@ -217,11 +217,22 @@ def _dosyalar(harita: dict, sonuc: dict) -> list[dict]:
     return liste
 
 
+# Birim ajanının olağan bitiş nedenleri (birim/graf.py). Başkası model hatasıdır (kota, sunucu hatası, token tavanı
+# dışında yanıt alınamaması): Test Yazıcı durmuş, sonuç eksik (Arayüz raporundaki `eksik` / `uyari` ile aynı anlam).
+OLAGAN_BITIS = ("Test edilebilir kodun tamamı kapsandı.", "Tek atış:", "tur tamamlandı.", "ilerleme olmadı", "token tavanı")
+
+
+def birim_eksik_mi(sonuc: dict) -> bool:
+    neden = sonuc.get("bitis_nedeni") or ""
+    return bool(neden) and not any(o in neden for o in OLAGAN_BITIS)
+
+
 def birim_raporu(sonuc: dict, harita: dict, secim: dict, *, run_id: str, proje: str, tarih: str, yorum: dict | None = None) -> dict:
     """`birim_testi`'nin "tamamlandi" sonucundan sitenin raporu. `yorum`: İçgörü Ajanı'nın çıktısı (yoksa deterministik)."""
     kapsama = sonuc.get("kapsama") or {}
     testler = sonuc.get("testler") or {}
     s = {k: secim[k] for k in SECIM_ALANLARI if secim.get(k) not in (None, "")}
+    eksik = birim_eksik_mi(sonuc)
     return {
         **s,
         "proje": proje,
@@ -261,6 +272,11 @@ def birim_raporu(sonuc: dict, harita: dict, secim: dict, *, run_id: str, proje: 
         "motor": "gercek",
         "model": sonuc.get("model"),
         "bitisNedeni": sonuc.get("bitis_nedeni"),
+        # Model (kota, sunucu hatası) yüzünden Test Yazıcı durduysa sitede sarı "Sonuç eksik" kutusu çıkar
+        "eksik": eksik,
+        "uyari": (f"Yapay zekâ modeli yanıt vermediği için test yazımı {sonuc.get('tur_sayisi') or 1}. turda durdu "
+                  f"({sonuc.get('bitis_nedeni')}). Bazı birimler test edilmemiş olabilir; sonra yeniden çalıştırabilirsin.")
+                 if eksik else None,
         # Son turda hâlâ kalan, Olası Hata olarak işaretlenmediği için çıkarılan testler: gizli bir hatayı gösterebilir
         "incelenecekTestler": sonuc.get("cikarilan_kalan_testler", []),
         "duzeltilenTestler": sonuc.get("duzeltilen_testler", []),
