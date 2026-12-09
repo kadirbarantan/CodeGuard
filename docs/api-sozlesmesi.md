@@ -90,7 +90,7 @@ Frontend'in `frontend/src/services/api.js` dosyasındaki her fonksiyonun backend
   - **Güvenlik:** `../`, mutlak yol ve sürücü harfi içeren yollar 400 ile reddedilir; zipteki sembolik bağlantılar atlanır; şifreli zip kabul edilmez. Dosyalar yalnızca çalıştırmanın kendi klasörüne (`backend/yuklemeler/<runId>/kaynak`) yazılır.
 - `kaynak = github` için `secim` içinde ek alan: `github: { repo, dal, commit, secilenler: [yol…] }` ve `dosyalar` gönderilmez (bölüm 3). ✅
 - **Gerçek motorda (`MOTOR=gercek`) ek hatalar** (dosyalar kaydedilmeden, test başlamadan):
-  - 400 `"Bu seçim henüz desteklenmiyor: …"`: Kullanılabilirlik ya da Erişilebilirlik seçildiyse; Arayüz seçiminde (URL ya da kod) mesajı `app/motor/arayuz` verir. Mesaj neyin kaldırılacağını söyler; frontend `detail`'i "Testi Başlat" butonunun altında gösterir (kullanıcı seçimini değiştirene kadar kalır).
+  - 400 `"Bu seçim henüz desteklenmiyor: …"`: Kullanılabilirlik seçildiyse (Erişilebilirlik gerçek motorda tek başına ya da Birim / Arayüz ile birlikte çalışır; başlatma komutlu uygulamada mesajı `app/motor/erisim` verir); Arayüz seçiminde (URL ya da kod) mesajı `app/motor/arayuz` verir. Mesaj neyin kaldırılacağını söyler; frontend `detail`'i "Testi Başlat" butonunun altında gösterir (kullanıcı seçimini değiştirene kadar kalır).
   - 503: sunucu kurulumu eksikse (Docker Desktop kapalı, sandbox imajı yok, `GEMINI_API_KEY` boş; `AJAN_LLM=sahte` iken örnek proje dışında bir proje). Docker denetimi en fazla 20 sn sürer; Docker yanıt vermezse (uyanıyor ya da takılmış) 503 "Docker 20 saniyede yanıt vermedi…" döner, istek sitenin 30 sn'lik sınırına düşmez.
 
 ### 2.2 `WS /runs/{runId}/olaylar`: canlı akış
@@ -123,8 +123,8 @@ Biçim mock dosyalarıyla birebir aynı. Alanların tam listesi oradadır:
   - Ana alanlar: `proje`, `alan`, `dil`, `tur`, `tarih`, `turSayisi`, `ilkCoverage`, `ilkEtkilesim`, `coverage { testEdilebilir, toplam }`, `etkilesim { kapsanan, toplam }`, `testSayisi { birim, arayuz }`, `kaliteSkoru`, `dosyalar`, `icgoruler`, `akislar`, `sayfalar`, `olasiHatalar`, `testDosyalari`, `kodYorumu`.
   - Test sonucu durumu (K24): `durum: gecti | kaldi | calistirilamadi`, `calistirilamadi` ise `neden`.
   - `dosyalar[]` içinde kaynak kod gelmez; `GET /runs/{id}/dosya` ile istenir.
-- **Kullanılabilirlik:** `mock/uxReport.js`. **Erişilebilirlik:** `mock/erisimReport.js`.
-- **Birden fazla grup seçildiyse** (K22): `{ ...seçim, runId, tur: [...], turSayisi, parcalar: [{ id: "kod" | "ux" | "erisim", ad, rapor }] }`. Tek grup seçildiyse doğrudan o grubun raporu döner.
+- **Kullanılabilirlik:** `mock/uxReport.js`. **Erişilebilirlik:** `mock/erisimReport.js`. Gerçek motorda Erişilebilirlik raporu aynı biçimdedir; `ozet.lighthouse` ve `simulasyon` `null` (henüz ölçülmüyor), kaynak koddan testte `ihlaller[].kaynak` `{dosya, satir, kod}` (`duzeltme` yok).
+- **Birden fazla grup seçildiyse** (K22): `{ ...seçim, runId, tur: [...], turSayisi, parcalar: [{ id: "kod" | "ux" | "erisim", ad, rapor }] }`. Tek grup seçildiyse doğrudan o grubun raporu döner. Gerçek motor da (Birim / Arayüz + Erişilebilirlik) bu biçimi kullanır; Erişilebilirlik taraması tamamlanamazsa o parça `{ tur: "erisilebilirlik", durum: "hata", hata }` olur, kod parçası korunur.
 - **URL ile testte** kaynak kod yoktur: `coverage: null`, `dosyalar: []`, birim sonuçları yok.
 - **Gerçek motorun raporu** (29.11; Birim testi Python, JS/TS, C# ya da PHP, tek grup; Birim + Arayüz'de arayüz alanları aynı rapora eklenir: `etkilesim`, `ilkEtkilesim`, `akislar`, `sayfalar`, `testSayisi.arayuz`, `olasiHatalar` ve `testDosyalari`'nda `tur: "arayuz"` kayıtları):
   - `coverage { testEdilebilir, toplam, dal }` tam sayıdır (aşağı yuvarlanır). `etkilesim: { kapsanan: 0, toplam: 0 }`, `akislar: []`, `sayfalar: []`.

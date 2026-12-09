@@ -29,11 +29,9 @@ WCAG = "WCAG 2.2 AA"
 
 
 def desteklenmiyor(secim) -> str | None:
-    """Erişilebilirlik şimdilik tek başına seçilir (başka türlerle birleşik rapor sonraki adım)."""
-    tur = list(secim.tur)
-    if tur != ["erisilebilirlik"]:
-        return (f"{DESTEKLENMIYOR}: Erişilebilirlik testi şimdilik tek başına çalışıyor. Diğer türlerin seçimini "
-                "kaldırıp Erişilebilirlik'i ayrı bir test olarak başlat.")
+    """Erişilebilirlik tek başına ya da Birim / Arayüz ile birlikte (belge 56); başlatma komutlu uygulama henüz yok."""
+    if "kullanilabilirlik" in secim.tur:  # Birim ve Arayüz ile birlikte seçilebilir (belge 56)
+        return None  # mesajı gercek_motor verir (Kullanılabilirlik henüz yok)
     if secim.kaynak != "url" and (secim.baslatmaKomutu or "").strip():
         return (f"{DESTEKLENMIYOR}: başlatma komutuyla çalışan uygulamalar sonraki adımda eklenecek. Statik siteler "
                 "(index.html) için komut alanını boş bırak; sunucu gerektiren uygulamayı çalıştırıp adresiyle (URL) dene.")
