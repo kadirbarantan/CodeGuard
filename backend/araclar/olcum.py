@@ -49,10 +49,10 @@ ALANLAR = ["proje", "dil", "kip", "tekrar", "durum", "bitis_nedeni", "model", "e
 
 
 def dil_bul(kaynak: Path) -> str:
-    """ajan_dene.py'deki kuralın aynısı."""
+    """ajan_dene.py'deki kuralın aynısı (.csproj alt klasörlerde de aranır)."""
     if (kaynak / "package.json").is_file():
         return "js"
-    if any(kaynak.glob("*.csproj")) or any(kaynak.glob("*.sln")):
+    if any(kaynak.glob("*.sln")) or any(kaynak.rglob("*.csproj")):  # csproj alt klasörde de olabilir (src/Ad/Ad.csproj)
         return "csharp"
     if (kaynak / "composer.json").is_file():
         return "php"

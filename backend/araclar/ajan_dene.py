@@ -212,7 +212,7 @@ def main() -> int:
         return 2
     proje = kaynak.name
     dil = secenek.dil or ("js" if (kaynak / "package.json").is_file()
-                          else "csharp" if any(kaynak.glob("*.csproj")) or any(kaynak.glob("*.sln"))
+                          else "csharp" if any(kaynak.glob("*.sln")) or any(kaynak.rglob("*.csproj"))
                           else "php" if (kaynak / "composer.json").is_file() else "python")
     ek = "-tek-atis" if secenek.tek_atis else ""
     cikti = Path(secenek.cikti) if secenek.cikti else BACKEND / "ajan-ciktilari" / f"{datetime.now():%Y%m%d-%H%M%S}-{proje}{ek}"
