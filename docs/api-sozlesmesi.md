@@ -126,7 +126,7 @@ Biçim mock dosyalarıyla birebir aynı. Alanların tam listesi oradadır:
 - **Kullanılabilirlik:** `mock/uxReport.js`. **Erişilebilirlik:** `mock/erisimReport.js`.
 - **Birden fazla grup seçildiyse** (K22): `{ ...seçim, runId, tur: [...], turSayisi, parcalar: [{ id: "kod" | "ux" | "erisim", ad, rapor }] }`. Tek grup seçildiyse doğrudan o grubun raporu döner.
 - **URL ile testte** kaynak kod yoktur: `coverage: null`, `dosyalar: []`, birim sonuçları yok.
-- **Gerçek motorun raporu** (29.11; Birim testi Python ya da JS/TS, tek grup; Birim + Arayüz'de arayüz alanları aynı rapora eklenir: `etkilesim`, `ilkEtkilesim`, `akislar`, `sayfalar`, `testSayisi.arayuz`, `olasiHatalar` ve `testDosyalari`'nda `tur: "arayuz"` kayıtları):
+- **Gerçek motorun raporu** (29.11; Birim testi Python, JS/TS, C# ya da PHP, tek grup; Birim + Arayüz'de arayüz alanları aynı rapora eklenir: `etkilesim`, `ilkEtkilesim`, `akislar`, `sayfalar`, `testSayisi.arayuz`, `olasiHatalar` ve `testDosyalari`'nda `tur: "arayuz"` kayıtları):
   - `coverage { testEdilebilir, toplam, dal }` tam sayıdır (aşağı yuvarlanır). `etkilesim: { kapsanan: 0, toplam: 0 }`, `akislar: []`, `sayfalar: []`.
   - `olasiHatalar[]`: `{ tur: "birim", baslik, konum: "dosya:satır", dosya, satir, gerekce, test }`.
   - `testDosyalari[]`: ajanın yazdığı test dosyaları (`kod` dahil), sonuçlar son 3 çalıştırmadan.
@@ -134,7 +134,16 @@ Biçim mock dosyalarıyla birebir aynı. Alanların tam listesi oradadır:
   - `icgoruler`: kapsanmayan satırların açıklaması İçgörü Ajanı'ndan; yoksa Kod Haritası'ndaki dal ve hata yolu bilgisinden.
   - `kaliteSkoru: null`, `kaliteDurumu: "yok"`: mutasyon testi henüz yok; frontend "Henüz yok" gösterir ve kalite ucunu sormaz.
   - Ek alanlar (sitede henüz gösterilmiyor): `motor: "gercek"`, `model`, `bitisNedeni`, `incelenecekTestler` (son turda hâlâ kalan ama Olası Hata olarak işaretlenmediği için çıkarılan testler, `{ test, mesaj }`; testin hangi birimi denediği tahmin edilebildiyse ek olarak `birim`, `dosya`, `satir`, `birim_tahmini: true`), `duzeltilenTestler`.
+  - **Sonuç eksik (09.12):** `eksik: true` ve `uyari` (kullanıcıya gösterilecek Türkçe metin): yapay zekâ modeli (kota, sunucu hatası) yanıt vermediği için ajan erken durdu; sayılar eksik olabilir. Sitede Test Özeti'nde sarı "Sonuç eksik" kutusu. Arayüz raporunda 05.12'den (belge 39), birim raporunda 09.12'den beri (`bitisNedeni` ajanın olağan bitiş nedenlerinden biri değilse). Eksik değilse `eksik: false`, `uyari: null`.
   - `GET /runs/{id}/dosya`: test edilen projenin kendi dosyası; yalnızca rapordaki `dosyalar`'da listelenen yollar verilir.
+- **Gerçek motorda Arayüz raporu** (`app/motor/arayuz`, belge 36–40; yalnızca Arayüz ya da Birim + Arayüz):
+  - Kaynak: site adresi (`kaynak: "url"`) ya da yüklenen koddaki **statik site** (kökte ya da alt klasörde `index.html`; ağı kapalı kapsayıcıda sunulur). Başlatma komutu ya da derleme isteyen uygulamalar henüz desteklenmiyor.
+  - Yalnızca Arayüz'de satır kapsaması yoktur: `coverage: null`, `ilkCoverage: null`, `dosyalar: []`; sitede kapsama yerine etkileşim kapsamı (`etkilesim { kapsanan, toplam }`, `ilkEtkilesim`) gösterilir, Kod sekmesi gizlenir.
+  - `akislar[]`: `{ ad, sayfa, durum: "gecti" | "kaldi" | "calistirilamadi", neden? }`. Testi olmayan akış rapora girmez.
+  - `sayfalar[]`: sayfa başına etkileşim kapsamı.
+  - `olasiHatalar[]` (`tur: "arayuz"`): `{ baslik, konum (sayfa), sayfa, akis, gerekce, test?, kaynak: "test" | "kesif", adres? }`. `kaynak: "kesif"`: Keşif sırasında görülen sorun (kırık bağlantı, konsol hatası …); `test` olmayabilir.
+  - `testDosyalari[]` (`tur: "arayuz"`, yol `tests/arayuz/...`): `sonuclar { gecti, kaldi, calistirilamadi }`, `calistirilamayanlar [{ test, neden }]`, `kod`.
+  - Ek alanlar: `bitisNedeni`, `eksik`, `uyari`, `incelenecekTestler` (son turda kalıp Olası Hata denmeyen testler).
 
 ### 2.4 Geçmiş: `GET /runs`
 `mock/history.js` ile aynı biçimde bir liste:
