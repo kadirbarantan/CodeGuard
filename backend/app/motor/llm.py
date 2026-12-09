@@ -22,6 +22,7 @@ Gemini notları (Kasım 2026, belge 25):
 from __future__ import annotations
 
 import json
+import os
 import re
 import time
 from dataclasses import dataclass, field, replace
@@ -80,9 +81,20 @@ class Durduruldu(Exception):
 class YenidenDene(Exception):
     """Geçici hata: bekleyip aynı isteği yeniden gönder."""
 
-    def __init__(self, bekleme_sn: float, neden: str):
+    def __init__(self, bekleme_sn: float, neden: str, sunucu: bool = False):
         super().__init__(neden)
         self.bekleme_sn, self.neden = bekleme_sn, neden
+        self.sunucu = sunucu  # Gemini sunucu ya da bağlantı hatası (5xx, ağ); 429 değil
+
+
+def sunucu_sabri_sn() -> float:
+    """Sunucu / bağlantı hatasında en fazla ne kadar beklenir (sn). .env: GEMINI_SUNUCU_SABIR_DK (varsayılan 0).
+    0 ise eski davranış: en fazla EN_FAZLA_YENIDEN_DENEME kez, sabit bekleme. Model çıktısını ve ajanın kararlarını
+    değiştirmez; yalnızca yoğunlukta (503) çalıştırmanın yarıda kalmasını önler (belge 52)."""
+    try:
+        return max(0.0, float(os.environ.get("GEMINI_SUNUCU_SABIR_DK") or 0)) * 60
+    except ValueError:
+        return 0.0
 
 
 class Saglayici(Protocol):
@@ -189,6 +201,7 @@ class LLMIstemcisi:
         if self.harcanan >= self.token_tavani:
             raise TavanAsildi(f"Çalıştırmanın token tavanı ({self.token_tavani:,} token) doldu.".replace(",", "."))
         bozuk = yeniden = 0
+        sunucu_ilk = None  # ilk sunucu / bağlantı hatasının zamanı (sabır süresi için)
         while True:
             if self.durdu_mu():
                 raise Durduruldu()
@@ -204,6 +217,15 @@ class LLMIstemcisi:
             except YenidenDene as hata:
                 yeniden += 1
                 self._kaydet(konusma, None, time.monotonic() - baslangic, son_mesaj, hata=hata.neden)
+                sabir = sunucu_sabri_sn()
+                if hata.sunucu and sabir > 0:
+                    # Artan bekleme (15, 30, 60, 120, 120 … sn); ilk hatadan bu yana sabır süresi dolana kadar
+                    sunucu_ilk = sunucu_ilk if sunucu_ilk is not None else baslangic
+                    if time.monotonic() - sunucu_ilk > sabir:
+                        raise KotaHatasi(f"Model {yeniden} kez üst üste yanıt vermedi ({hata.neden}; "
+                                         f"{round(sabir / 60)} dk beklendi). Biraz sonra yeniden dene.") from hata
+                    self._bekle(min(120.0, 15.0 * 2 ** min(yeniden - 1, 3)))
+                    continue
                 if yeniden > EN_FAZLA_YENIDEN_DENEME:
                     raise KotaHatasi(f"Model {yeniden} kez üst üste yanıt vermedi ({hata.neden}). Biraz sonra yeniden dene.") from hata
                 self._bekle(hata.bekleme_sn)
@@ -327,10 +349,10 @@ class GeminiSaglayici:
         except self._errors.ClientError as hata:
             raise self._istemci_hatasi(hata) from hata
         except self._errors.ServerError as hata:
-            raise YenidenDene(15, f"Gemini sunucu hatası ({hata.code})") from hata
+            raise YenidenDene(15, f"Gemini sunucu hatası ({hata.code})", sunucu=True) from hata
         except Exception as hata:
             if _ag_hatasi_mi(hata):
-                raise YenidenDene(10, f"bağlantı hatası ({type(hata).__name__})") from hata
+                raise YenidenDene(10, f"bağlantı hatası ({type(hata).__name__})", sunucu=True) from hata
             raise
         return self._cevir(yanit)
 
