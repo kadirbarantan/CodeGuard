@@ -101,6 +101,7 @@ Güvenlik testlerinin 9'u da geçmeli, kapsama %100 olmalı.
 Keşif ve Arayüz (E2E) testleri ayrı bir imajda çalışır: Python + Playwright + Chromium (~1 GB, D diskindeki Docker verisine).
 ```
 docker build -t codeguard-sandbox-playwright:3 sandbox/playwright   # imajı kur (bir kez; eski etiket kurulduysa :3 kısa sürer)
+docker build -t codeguard-sandbox-playwright:4 sandbox/playwright   # Erişilebilirlik taraması (belge 53; :3'ün katmanlarını kullanır, kısa sürer)
 python -m http.server 8080 --directory ornekler/gorev-panosu        # geliştirme sitesi (ayrı pencerede)
 python araclar/arayuz_dene.py http://localhost:8080 ornekler/gorev-panosu-referans-testler
 python araclar/arayuz_ajan_dene.py http://localhost:8080 --sahte   # UI ajanları, anahtarsız (sahte senaryo)

@@ -27,7 +27,7 @@ from pathlib import Path
 from app import ayarlar
 from app.analiz.kod_haritasi import HaritaHatasi, harita_cikar
 from app.calistirma import kayit
-from app.motor import arayuz, sandbox
+from app.motor import arayuz, erisim, sandbox
 from app.motor.birim import birim_testi
 from app.motor.birim.sahte_senaryo import arac_yanitlari_yukle, senaryo_yukle
 from app.motor.icgoru import AJAN as ICGORU_AJANI
@@ -57,7 +57,9 @@ _sira = asyncio.Semaphore(1)
 
 def desteklenmiyor(secim) -> str | None:
     """Gerçek motorun yapamadığı seçimlerde kullanıcıya gösterilecek mesaj (POST /runs 400 döner).
-    Birim kısmına bu dosya, Arayüz kısmına app/motor/arayuz bakar."""
+    Birim kısmına bu dosya, Arayüz kısmına app/motor/arayuz, Erişilebilirlik'e app/motor/erisim bakar."""
+    if "erisilebilirlik" in secim.tur:
+        return erisim.desteklenmiyor(secim)
     kod_turleri = [t for t in secim.tur if t in ("birim", "arayuz")]
     digerleri = [TUR_ADLARI[t] for t in secim.tur if t not in kod_turleri]
     if digerleri:
@@ -74,6 +76,8 @@ def desteklenmiyor(secim) -> str | None:
 
 def hazirlik_eksigi(secim) -> str | None:
     """Sunucu tarafında eksik kurulum (Docker, imaj, anahtar). Mesaj kullanıcıya gösterilir (POST /runs 503)."""
+    if "erisilebilirlik" in secim.tur:  # kurala dayalı tarama: Gemini anahtarı gerekmez (belge 53)
+        return docker_hazirligi() or erisim.hazirlik_eksigi(secim)
     if ayarlar.AJAN_LLM == "sahte":
         if "birim" in secim.tur and (not secim.ornek or not (SAHTE_SENARYOLAR / secim.ornek).is_dir()):
             return ("Sunucu anahtarsız sahte modelle çalışıyor (AJAN_LLM=sahte); bu ayarla yalnızca "
@@ -273,6 +277,8 @@ def _calistir_senkron(run_id: str, b: dict, sira) -> dict:
     secim, klasor = b["secim"], ayarlar.YUKLEME_KLASORU / run_id
     klasor.mkdir(parents=True, exist_ok=True)
     durdu, n = _DurduMu(run_id), ayarlar.AJAN_EN_FAZLA_TUR
+    if "erisilebilirlik" in secim["tur"]:
+        return _erisim_senkron(run_id, b, klasor, durdu, _Bildirici(run_id, sira, durdu, _Ilerleme(1)))
     birim_var, arayuz_var = "birim" in secim["tur"], "arayuz" in secim["tur"]
 
     birim, temel = None, None
@@ -318,6 +324,20 @@ def _arayuz_senkron(run_id: str, b: dict, klasor: Path, durdu: _DurduMu, bildir:
     sonuc["token"], sonuc["llm_cagrilari"] = llm.ozet(), list(llm.kayitlar)
     (calisma / "sonuc.json").write_text(json.dumps({k: v for k, v in sonuc.items() if k != "_rapor"}, ensure_ascii=False,
                                                    indent=2, default=str), encoding="utf-8")
+    return sonuc
+
+
+def _erisim_senkron(run_id: str, b: dict, klasor: Path, durdu: _DurduMu, bildir: _Bildirici) -> dict:
+    """Erişilebilirlik testi (app/motor/erisim, belge 53): kurala dayalı tarama → rapor. LLM kullanılmaz."""
+    secim, calisma = b["secim"], klasor / "erisim"
+    kaynak = None if secim.get("kaynak") == "url" else kaynak_klasoru(run_id, secim)
+    try:
+        sonuc = erisim.erisim_testi(secim, kaynak=kaynak, calisma=calisma, bildir=bildir, durdu_mu=durdu)
+        if sonuc.get("durum") == "tamamlandi":
+            sonuc["_rapor"] = erisim.erisim_raporu(sonuc, secim, run_id=run_id, proje=b["proje"], tarih=b["tarih"])
+    except Exception as hata:  # noqa: BLE001
+        log.exception("Erişilebilirlik testi hatası (run %s)", run_id)
+        sonuc = {"durum": "hata", "hata": f"Erişilebilirlik testi tamamlanamadı ({type(hata).__name__}: {str(hata)[:160]})."}
     return sonuc
 
 

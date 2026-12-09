@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>İletişim · Yeşil Bahçe</title>
+  <link rel="stylesheet" href="stil.css">
+</head>
+<body>
+  <header>
+    <nav aria-label="Ana menü">
+      <a href="index.html">Ana sayfa</a>
+      <a href="urunler.html">Ürünler</a>
+      <a href="iletisim.html">İletişim</a>
+    </nav>
+  </header>
+  <main>
+    <h1>İletişim</h1>
+    <form id="iletisim-formu" novalidate>
+      <p><label for="ad">Ad soyad *</label><br><input id="ad" name="ad"></p>
+      <p>E-posta *<br><input id="eposta" name="eposta" type="email"></p>
+      <p><label for="tarih">Teslim tarihi</label><br><input id="tarih" name="tarih" class="tuzak"></p>
+      <div id="form-hata" class="hata"></div>
+      <button type="submit">Gönder</button>
+    </form>
+  </main>
+  <script>
+    document.getElementById('iletisim-formu').addEventListener('submit', (o) => {
+      o.preventDefault();
+      const ad = document.getElementById('ad').value.trim();
+      const eposta = document.getElementById('eposta').value.trim();
+      document.getElementById('form-hata').textContent = (!ad || !eposta) ? 'Lütfen zorunlu alanları doldurun.' : '';
+    });
+    // Teslim tarihi alanı: Tab ile çıkılamıyor (klavye tuzağı)
+    document.getElementById('tarih').addEventListener('keydown', (o) => {
+      if (o.key === 'Tab') o.preventDefault();
+    });
+  </script>
+</body>
+</html>

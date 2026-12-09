@@ -38,8 +38,12 @@ function KodParcasi({ kaynak }) {
       <div className="overflow-x-auto font-mono text-xs leading-relaxed">
         <p className="sr-only">Şu anki kod:</p>
         <code className="block bg-bad-bg/60 px-2 py-2 text-text">{satirlar(kaynak.kod, kaynak.satir)}</code>
-        <p className="border-t border-border bg-surface px-3 py-1 font-sans text-xs font-medium text-ok-text">Önerilen düzeltme</p>
-        <code className="block bg-ok-bg/60 px-2 py-2 text-text">{satirlar(kaynak.duzeltme, kaynak.satir)}</code>
+        {kaynak.duzeltme && (
+          <>
+            <p className="border-t border-border bg-surface px-3 py-1 font-sans text-xs font-medium text-ok-text">Önerilen düzeltme</p>
+            <code className="block bg-ok-bg/60 px-2 py-2 text-text">{satirlar(kaynak.duzeltme, kaynak.satir)}</code>
+          </>
+        )}
       </div>
     </div>
   )
@@ -398,8 +402,10 @@ export default function ErisimRaporu({ report, ust }) {
           <div className="grid w-full flex-1 gap-3 sm:grid-cols-2">
             <div className={olcumKutusu}>
               <p className={etiket}>Lighthouse erişilebilirlik</p>
-              <p className="mt-1 text-2xl font-semibold text-text">{report.ozet.lighthouse} / 100</p>
-              <p className="text-xs text-muted">ana sayfa, mobil</p>
+              <p className="mt-1 text-2xl font-semibold text-text">
+                {report.ozet.lighthouse == null ? 'Ölçülmedi' : `${report.ozet.lighthouse} / 100`}
+              </p>
+              <p className="text-xs text-muted">{report.ozet.lighthouse == null ? 'sonraki adımda eklenecek' : 'ana sayfa, mobil'}</p>
             </div>
             <div className={olcumKutusu}>
               <p className={etiket}>Geçen ölçüt</p>
