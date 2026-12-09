@@ -144,11 +144,13 @@ function KodRaporu({ report, ust }) {
 function parcaOzeti(p) {
   const r = p.rapor
   if (p.id === 'ux') return { deger: `UX skoru ${r.ux.skor}`, ek: `${r.bulgular.length} bulgu` }
+  if (r.durum === 'hata') return { deger: 'Tamamlanamadı', ek: 'nedeni için seç' }
   if (p.id === 'erisim') {
     // Uyum, raporun halkasındaki gibi denetlenen ölçütlerden hesaplanır
     const gecen = r.olcutler.filter((o) => o.durum === 'gecti').length
     const denetlenen = r.olcutler.filter((o) => o.durum !== 'uygulanmaz').length
-    return { deger: `WCAG uyumu %${Math.round((gecen / denetlenen) * 100)}`, ek: `${r.ihlaller.length} ihlal` }
+    const uyum = r.ozet?.uyum ?? (denetlenen ? Math.round((gecen / denetlenen) * 100) : null)
+    return { deger: uyum == null ? 'WCAG uyumu —' : `WCAG uyumu %${uyum}`, ek: `${r.ihlaller.length} ihlal` }
   }
   const deger = r.coverage ? `Kapsama %${r.coverage.testEdilebilir}` : `Etkileşim ${r.etkilesim.kapsanan}/${r.etkilesim.toplam}`
   return { deger, ek: `${r.olasiHatalar.length} olası hata` }
@@ -190,6 +192,20 @@ function ParcaSecici({ parcalar, turSayisi, secili, onSec }) {
   )
 }
 
+// Birleşik raporda tamamlanamayan grup (ör. kod testleri bitti, Erişilebilirlik taraması açılamadı; belge 56)
+function ParcaHatasi({ rapor, ust }) {
+  return (
+    <section className="space-y-4 rounded-2xl border border-border bg-surface p-5 shadow-sm">
+      {ust}
+      <div role="status" className="rounded-xl border border-warn/40 bg-warn-bg px-4 py-3 text-sm text-text">
+        <p className="font-semibold text-warn-text">Bu test tamamlanamadı</p>
+        <p className="mt-1">{rapor.hata}</p>
+        <p className="mt-1 text-text-2">Diğer raporlar etkilenmedi.</p>
+      </div>
+    </section>
+  )
+}
+
 // Rapor ekranı: başlık, (birden fazla test türü seçildiyse) rapor geçişi ve seçili raporun gövdesi.
 // Kullanılabilirlik ve erişilebilirlik kendi rapor düzenini, kod testleri özet + sekmeleri kullanır.
 export default function ReportView({ report, onNew }) {
@@ -213,7 +229,9 @@ export default function ReportView({ report, onNew }) {
           onPdf={() => setToast(BACKEND_NOTU)}
         />
         <div className="space-y-6">
-          {uxVar(aktif.tur) && !birimVar(aktif.tur) && !arayuzVar(aktif.tur) ? (
+          {aktif.durum === 'hata' ? (
+            <ParcaHatasi rapor={aktif} ust={ust} />
+          ) : uxVar(aktif.tur) && !birimVar(aktif.tur) && !arayuzVar(aktif.tur) ? (
             <UxRaporu report={aktif} ust={ust} />
           ) : erisimVar(aktif.tur) && !birimVar(aktif.tur) && !arayuzVar(aktif.tur) ? (
             <ErisimRaporu report={aktif} ust={ust} />
