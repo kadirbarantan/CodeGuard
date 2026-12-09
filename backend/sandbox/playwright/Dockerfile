@@ -23,6 +23,8 @@ RUN python -m pip install --no-cache-dir --disable-pip-version-check -r /opt/cod
 RUN mkdir -p /testler /cikti /home/sandbox && chown -R 1000:1000 /cikti /home/sandbox
 
 COPY calistir.py codeguard_ui.py anahtar.js /opt/codeguard/
+# :4 (belge 53): erişilebilirlik taraması; giriş noktası baslat.py kipi seçer
+COPY baslat.py erisim.py axe.min.js /opt/codeguard/
 
 ENV HOME=/home/sandbox \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -31,5 +33,5 @@ ENV HOME=/home/sandbox \
 
 USER 1000:1000
 WORKDIR /testler
-ENTRYPOINT ["python", "/opt/codeguard/calistir.py"]
+ENTRYPOINT ["python", "/opt/codeguard/baslat.py"]
 CMD ["kesif"]

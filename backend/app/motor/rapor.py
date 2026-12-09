@@ -269,4 +269,5 @@ def birim_raporu(sonuc: dict, harita: dict, secim: dict, *, run_id: str, proje: 
 
 def gecmis_ozeti(rapor: dict) -> dict:
     """Geçmiş Testlerim listesindeki skorlar (sahte motordaki gecmis_ozeti ile aynı biçim)."""
-    return {"coverage": (rapor.get("coverage") or {}).get("testEdilebilir"), "uxSkor": None, "erisimSkor": None}
+    return {"coverage": (rapor.get("coverage") or {}).get("testEdilebilir"), "uxSkor": None,
+            "erisimSkor": (rapor.get("ozet") or {}).get("uyum") if rapor.get("tur") == "erisilebilirlik" else None}

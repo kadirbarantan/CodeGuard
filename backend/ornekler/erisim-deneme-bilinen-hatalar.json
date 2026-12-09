@@ -1,0 +1,79 @@
+{
+  "proje": "erisim-deneme",
+  "tur": "erisilebilirlik",
+  "not": "Geliştirme sitesi (belge 53). Değerlendirme sitesi değildir.",
+  "hatalar": [
+    {
+      "no": 1,
+      "sayfa": "index.html",
+      "wcag": "3.1.1",
+      "aciklama": "html lang yok"
+    },
+    {
+      "no": 2,
+      "sayfa": "index.html",
+      "wcag": "1.1.1",
+      "aciklama": "fidan.svg görselinde alt yok"
+    },
+    {
+      "no": 3,
+      "sayfa": "index.html",
+      "wcag": "1.4.3",
+      "aciklama": ".soluk metin #b5b5b5, kontrast 2,05:1"
+    },
+    {
+      "no": 4,
+      "sayfa": "index.html",
+      "wcag": "4.1.2",
+      "aciklama": "yalnızca ikonlu arama düğmesinin adı yok"
+    },
+    {
+      "no": 5,
+      "sayfa": "index.html",
+      "wcag": "2.1.1",
+      "aciklama": "div.menu-dugmesi onclick ile çalışıyor, Tab ile ulaşılamıyor"
+    },
+    {
+      "no": 6,
+      "sayfa": "urunler.html",
+      "wcag": "2.4.7",
+      "aciklama": "a.odaksiz outline:none, odak görünmüyor"
+    },
+    {
+      "no": 7,
+      "sayfa": "iletisim.html",
+      "wcag": "2.1.2",
+      "aciklama": "#tarih alanı Tab'ı engelliyor (klavye tuzağı)"
+    },
+    {
+      "no": 8,
+      "sayfa": "iletisim.html",
+      "wcag": "4.1.3",
+      "aciklama": "#form-hata canlı bölgede değil"
+    },
+    {
+      "no": 9,
+      "sayfa": "iletisim.html",
+      "wcag": "4.1.2",
+      "aciklama": "e-posta alanının etiketi yok"
+    },
+    {
+      "no": 10,
+      "sayfa": "urunler.html",
+      "wcag": "1.4.10",
+      "aciklama": "900 px tablo 320 px'te yatay kaydırma"
+    },
+    {
+      "no": 11,
+      "sayfa": "index.html",
+      "wcag": "1.2.2",
+      "aciklama": "videoda altyazı izi yok"
+    },
+    {
+      "no": 12,
+      "sayfa": "index.html",
+      "wcag": "2.2.2",
+      "aciklama": ".duyuru sonsuz animasyon, durdurulamıyor, hareketi azalt'ı yok sayıyor"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+body { font-family: system-ui, sans-serif; margin: 0; color: #222; background: #fff; }
+header { display: flex; gap: 16px; align-items: center; padding: 12px 16px; background: #2f6b3a; }
+header a { color: #fff; margin-right: 12px; }
+.menu-dugmesi { color: #fff; cursor: pointer; }
+main { padding: 16px; max-width: 900px; }
+.duyuru { display: inline-block; animation: kay 3s linear infinite; }
+@keyframes kay { from { transform: translateX(0); } to { transform: translateX(40px); } }
+.soluk { color: #b5b5b5; }
+.simge { width: 32px; height: 32px; }
+.genis-tablo { width: 900px; border-collapse: collapse; }
+.genis-tablo td, .genis-tablo th { border: 1px solid #ccc; padding: 6px; }
+.odaksiz:focus, .odaksiz:focus-visible { outline: none; }
+.hata { color: #b00020; }
