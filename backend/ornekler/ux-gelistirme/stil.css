@@ -1,0 +1,16 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #1f2937; background: #f9fafb; line-height: 1.6; }
+header { display: flex; align-items: center; justify-content: space-between; padding: 16px 40px; background: #ffffff; border-bottom: 1px solid #e5e7eb; }
+header nav a { margin-right: 20px; color: #1f2937; text-decoration: none; }
+.logo { font-weight: bold; font-size: 22px; color: #0f766e; text-decoration: none; display: flex; align-items: center; gap: 8px; }
+.logo img { width: 32px; height: 32px; }
+main { max-width: 1100px; margin: 0 auto; padding: 32px 40px; }
+.hero { height: 640px; background: #0f766e url("hero.svg") center/cover no-repeat; border-radius: 12px; }
+.btn { display: inline-block; background: #f97316; color: #ffffff; padding: 14px 28px; border-radius: 8px; text-decoration: none; font-weight: bold; }
+.uyari { background: #f97316; color: #ffffff; padding: 12px 16px; border-radius: 8px; margin: 16px 0; }
+.rozet { background: #f97316; color: #ffffff; padding: 2px 8px; border-radius: 999px; font-size: 12px; }
+.kart { background: #ffffff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+.planlar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.planlar h2, .planlar .fiyat { text-align: right; }
+footer { padding: 24px 40px; color: #6b7280; font-size: 14px; }
+@media (max-width: 700px) { header { padding: 12px 16px; } main { padding: 20px 16px; } .hero { height: 520px; } .planlar { grid-template-columns: 1fr; } }

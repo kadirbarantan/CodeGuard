@@ -25,6 +25,8 @@ RUN mkdir -p /testler /cikti /home/sandbox && chown -R 1000:1000 /cikti /home/sa
 COPY calistir.py codeguard_ui.py anahtar.js /opt/codeguard/
 # :4 (belge 53): erişilebilirlik taraması; giriş noktası baslat.py kipi seçer
 COPY baslat.py erisim.py axe.min.js /opt/codeguard/
+# :5 (belge 58): kullanılabilirlik ölçümü (ux kipi)
+COPY ux.py /opt/codeguard/
 
 ENV HOME=/home/sandbox \
     PYTHONDONTWRITEBYTECODE=1 \

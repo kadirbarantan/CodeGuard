@@ -1,0 +1,11 @@
+{
+  "tur": "kullanilabilirlik",
+  "not": "UX ajanının GELİŞTİRME sitesi (kurallar buna bakılarak ayarlanır; ölçüm sitesi değil). Sorunlar bilerek konuldu.",
+  "sorunlar": [
+    {"no": 1, "sayfa": "/", "denetim": "cta_ilk_ekran", "ozet": "Ana eylem butonu (Hemen abone ol) 640 px'lik görselin altında; masaüstünde de mobilde de ilk ekranda görünmüyor."},
+    {"no": 2, "sayfa": "Genel", "denetim": "logo_konum", "ozet": "Logo sağ üstte, menü solda: Z deseninin başlangıcı (sol üst) logoya değil menüye düşüyor."},
+    {"no": 3, "sayfa": "/fiyatlar.html", "denetim": "baslik_hizasi", "ozet": "Plan başlıkları ve fiyatlar sağa yaslı."},
+    {"no": 4, "sayfa": "/yazi.html", "denetim": "uzun_paragraf", "ozet": "Paragraflar 5 satırı geçiyor (masaüstünde 7, mobilde daha uzun), ara başlık yok; F deseninde tarama zor."},
+    {"no": 5, "sayfa": "Genel", "denetim": "renk_anlam", "ozet": "Turuncu (#f97316) hem ana buton, hem uyarı kutusu, hem 'Yeni / Popüler' rozeti için kullanılıyor."}
+  ]
+}

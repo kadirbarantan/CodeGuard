@@ -288,5 +288,6 @@ def gecmis_ozeti(rapor: dict) -> dict:
     parcalar = {p["id"]: p["rapor"] for p in rapor.get("parcalar") or []}  # Kod testleri + Erişilebilirlik (belge 56)
     kod = parcalar.get("kod", rapor)
     er = parcalar.get("erisim", rapor if rapor.get("tur") == "erisilebilirlik" else {})
-    return {"coverage": (kod.get("coverage") or {}).get("testEdilebilir"), "uxSkor": None,
+    ux = parcalar.get("ux", rapor if rapor.get("tur") == "kullanilabilirlik" else {})  # belge 58
+    return {"coverage": (kod.get("coverage") or {}).get("testEdilebilir"), "uxSkor": (ux.get("ux") or {}).get("skor"),
             "erisimSkor": (er.get("ozet") or {}).get("uyum")}
