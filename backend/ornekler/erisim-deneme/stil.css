@@ -11,3 +11,6 @@ main { padding: 16px; max-width: 900px; }
 .genis-tablo td, .genis-tablo th { border: 1px solid #ccc; padding: 6px; }
 .odaksiz:focus, .odaksiz:focus-visible { outline: none; }
 .hata { color: #b00020; }
+
+/* Stok durumu yalnızca renkle (bilinen hata 16) */
+.nokta { display: inline-block; width: 14px; height: 14px; border-radius: 50%; }
