@@ -21,7 +21,7 @@ from fastapi import APIRouter, Cookie
 from fastapi.responses import RedirectResponse
 
 from app import ayarlar
-from app.auth.kullanicilar import github_ile_bul_veya_olustur
+from app.auth.kullanicilar import KayitKapali, github_ile_bul_veya_olustur
 from app.auth.pencere import pencere_yaniti
 from app.auth.token import token_uret
 
@@ -82,12 +82,15 @@ async def geri_donus(
     # Hesap eşleştirmede yalnızca GitHub'ın DOĞRULANMIŞ birincil e-postası kullanılır
     eposta = next((e["email"] for e in epostalar if e.get("primary") and e.get("verified")), None)
 
-    kullanici = github_ile_bul_veya_olustur(
-        github_id=profil["id"],
-        kullanici_adi=profil["login"],
-        ad=profil.get("name") or "",
-        eposta=eposta,
-    )
+    try:
+        kullanici = github_ile_bul_veya_olustur(
+            github_id=profil["id"],
+            kullanici_adi=profil["login"],
+            ad=profil.get("name") or "",
+            eposta=eposta,
+        )
+    except KayitKapali as h:
+        return _pencere_yaniti(hata=str(h))
     return _pencere_yaniti(token=token_uret(kullanici["id"]))
 
 

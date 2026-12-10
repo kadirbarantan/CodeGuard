@@ -171,6 +171,9 @@ MOTOR=gercek
 - Her çalıştırmanın ajan çıktıları `yuklemeler/<runId>/` altında: `sonuc.json` (ölçüm için), istemler, sandbox çıktıları.
 - Testler bitince İçgörü Ajanı tek istekle kodu yorumlar ve testlerin ulaşamadığı satırları açıklar (Kod Yorumu ve Kod sekmeleri). Yanıt alınamazsa rapor kodun belge metinleriyle kalır.
 
+### Sunumda Vercel'deki siteden gerçek motor
+Backend bu bilgisayarda çalışır, Cloudflare Quick Tunnel ona herkese açık bir HTTPS adresi verir, Vercel'deki site o adrese bağlanır. Adım adım: `docs/sunum-yayini.md` (`.env`: `EK_SITE_ADRESLERI`, `KAYIT_IZINLI_EPOSTALAR`).
+
 ## Tabloyu değiştirince
 
 `app/modeller.py`'yi değiştirdikten sonra:

@@ -27,6 +27,12 @@ GOOGLE_REDIRECT_URI = os.getenv("GOOGLE_REDIRECT_URI", "http://localhost:8000/au
 
 FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173").rstrip("/")
 
+# Sunum yayını (belge 60): Vercel'deki site gibi CORS'a eklenecek başka site adresleri (virgülle). Boşsa yalnızca FRONTEND_URL.
+EK_SITE_ADRESLERI = [a.strip().rstrip("/") for a in os.getenv("EK_SITE_ADRESLERI", "").split(",") if a.strip()]
+# Doluysa yalnızca bu e-postalar yeni hesap açabilir (virgülle; büyük / küçük harf ve boşluk önemsiz). Backend
+# internete açılınca (tünel) yabancıların hesap açıp test çalıştırmasını önler. Boşsa herkes (yerel geliştirme).
+KAYIT_IZINLI_EPOSTALAR = {e.strip().lower() for e in os.getenv("KAYIT_IZINLI_EPOSTALAR", "").split(",") if e.strip()}
+
 # Veritabanı (PostgreSQL). Yerelde docker-compose.yml ile başlatılır; değerler oradakiyle aynı.
 DATABASE_URL = os.getenv("DATABASE_URL", "postgresql+psycopg://codeguard:codeguard@127.0.0.1:5432/codeguard")
 

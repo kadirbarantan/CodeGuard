@@ -26,7 +26,7 @@ from fastapi import APIRouter, Cookie
 from fastapi.responses import RedirectResponse
 
 from app import ayarlar
-from app.auth.kullanicilar import google_ile_bul_veya_olustur
+from app.auth.kullanicilar import KayitKapali, google_ile_bul_veya_olustur
 from app.auth.pencere import pencere_yaniti
 from app.auth.token import token_uret
 
@@ -108,11 +108,14 @@ async def geri_donus(
     if not eposta or bilgi.get("email_verified") is not True:
         return _pencere_yaniti(hata="Google hesabının e-postası doğrulanmamış.")
 
-    kullanici = google_ile_bul_veya_olustur(
-        google_id=bilgi["sub"],
-        ad=bilgi.get("name") or "",
-        eposta=eposta,
-    )
+    try:
+        kullanici = google_ile_bul_veya_olustur(
+            google_id=bilgi["sub"],
+            ad=bilgi.get("name") or "",
+            eposta=eposta,
+        )
+    except KayitKapali as h:
+        return _pencere_yaniti(hata=str(h))
     return _pencere_yaniti(token=token_uret(kullanici["id"]))
 
 
