@@ -9,7 +9,7 @@ Dönen biçim GitHub/Google girişiyle aynı: kullanıcı nesnesi + CodeGuard ot
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, EmailStr, Field
 
-from app.auth.kullanicilar import disari_ver, eposta_ile_bul, eposta_ile_olustur
+from app.auth.kullanicilar import KayitKapali, disari_ver, eposta_ile_bul, eposta_ile_olustur
 from app.auth.sifre import sifre_dogrula, sifre_ozetle
 from app.auth.token import token_uret
 
@@ -31,7 +31,10 @@ class GirisIstegi(BaseModel):
 def kayit(istek: KayitIstegi):
     if not istek.ad.strip():
         raise HTTPException(422, "Ad boş bırakılamaz.")
-    kullanici = eposta_ile_olustur(istek.ad, istek.eposta, sifre_ozetle(istek.sifre))
+    try:
+        kullanici = eposta_ile_olustur(istek.ad, istek.eposta, sifre_ozetle(istek.sifre))
+    except KayitKapali as h:
+        raise HTTPException(403, str(h)) from h
     if not kullanici:
         raise HTTPException(409, "Bu e-postayla bir hesap zaten var. Giriş yap ya da GitHub / Google ile devam et.")
     return {**disari_ver(kullanici), "token": token_uret(kullanici["id"])}

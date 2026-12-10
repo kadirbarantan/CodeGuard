@@ -16,7 +16,7 @@ Frontend'in `frontend/src/services/api.js` dosyasındaki her fonksiyonun backend
 
 | api.js | Uç | Durum |
 |---|---|---|
-| `register(ad, eposta, sifre)` | `POST /auth/kayit` `{ ad, eposta, sifre }` → 201 kullanıcı + `token` · 409 e-posta kayıtlı | ✅ |
+| `register(ad, eposta, sifre)` | `POST /auth/kayit` `{ ad, eposta, sifre }` → 201 kullanıcı + `token` · 409 e-posta kayıtlı · 403 kayıt davetli e-postalarla sınırlı | ✅ |
 | `login(eposta, sifre)` | `POST /auth/giris` `{ eposta, sifre }` → 200 kullanıcı + `token` · 401 | ✅ |
 | (sayfa yenilenince) | `GET /auth/me` → kullanıcı | ✅ |
 | `updateProfile(eposta, profil)` | `PUT /auth/me/profil` `{ ad, meslek, digerMeslek, diller }` → kullanıcı | ✅ |
@@ -30,7 +30,7 @@ Frontend'in `frontend/src/services/api.js` dosyasındaki her fonksiyonun backend
 
 **Şifre sıfırlama** (ayrıntı `docs/sifre-sifirlama.md`): e-postadaki bağlantı `FRONTEND_URL/#sifre-sifirla=<anahtar>` (30 dk, tek kullanımlık; yeni istek eskisini iptal eder). Şifre değişince o ana kadar verilmiş bütün token'lar 401 olur (WebSocket'te 4401). Yalnızca GitHub/Google ile açılmış hesaplar da bu yolla şifre belirleyebilir.
 
-**Kurallar:** şifre en az 8 karakter. E-posta küçük harfe çevrilerek saklanır. Aynı e-postayla ikinci kayıt 409 döner. GitHub/Google'ın doğruladığı e-posta var olan bir hesapla eşleşirse o hesaba bağlanır. GitHub/Google ile açılmış (şifresiz) hesapla şifre girişi 401 döner.
+**Kurallar:** şifre en az 8 karakter. E-posta küçük harfe çevrilerek saklanır. Aynı e-postayla ikinci kayıt 409 döner. GitHub/Google'ın doğruladığı e-posta var olan bir hesapla eşleşirse o hesaba bağlanır. GitHub/Google ile açılmış (şifresiz) hesapla şifre girişi 401 döner. Sunucuda `KAYIT_IZINLI_EPOSTALAR` doluysa yalnızca listedeki e-postalar yeni hesap açabilir: e-posta kaydı 403, GitHub / Google ile ilk giriş açılır pencerede aynı mesaj ("Bu sunucuda yeni hesap yalnızca davetli e-postalarla açılabiliyor…"); var olan hesaba giriş ve bağlanma etkilenmez (docs/sunum-yayini.md).
 
 **Kullanıcı nesnesi:**
 ```json

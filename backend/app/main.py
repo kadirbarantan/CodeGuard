@@ -84,7 +84,7 @@ app.add_middleware(BeklenmeyenHata)
 # Yalnızca kendi frontend'imiz API'yi tarayıcıdan çağırabilir
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[ayarlar.FRONTEND_URL],
+    allow_origins=[ayarlar.FRONTEND_URL, *ayarlar.EK_SITE_ADRESLERI],
     allow_methods=["*"],
     allow_headers=["Authorization", "Content-Type"],
 )

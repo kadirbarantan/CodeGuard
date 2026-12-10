@@ -6,6 +6,7 @@ Her fonksiyon kendi kısa veritabanı oturumunu açar.
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
+from app import ayarlar
 from app.db import oturum_ac
 from app.modeller import Kullanici
 
@@ -42,11 +43,24 @@ def eposta_ile_bul(eposta: str) -> dict | None:
         return _sozluk(k) if k else None
 
 
+class KayitKapali(PermissionError):
+    """Yeni hesap açmak bu sunucuda davetli e-postalarla sınırlı (KAYIT_IZINLI_EPOSTALAR, belge 60)."""
+
+    MESAJ = "Bu sunucuda yeni hesap yalnızca davetli e-postalarla açılabiliyor. Ekipten seni eklemesini iste."
+
+
+def kayit_izinli_mi(eposta: str | None) -> bool:
+    izinli = ayarlar.KAYIT_IZINLI_EPOSTALAR
+    return not izinli or (eposta or "").strip().lower() in izinli
+
+
 def eposta_ile_olustur(ad: str, eposta: str, sifre_hash: str) -> dict | None:
     """E-posta + şifreyle kayıt. Bu e-postayla hesap zaten varsa None döner."""
     with oturum_ac() as db:
         if _eposta_ile(db, eposta):
             return None
+        if not kayit_izinli_mi(eposta):
+            raise KayitKapali(KayitKapali.MESAJ)
         k = Kullanici(ad=ad.strip(), eposta=eposta.strip().lower(), sifre_hash=sifre_hash)
         db.add(k)
         try:
@@ -73,6 +87,8 @@ def github_ile_bul_veya_olustur(
             if github_app:
                 k.github_kurulum_id = kurulum_id
         else:
+            if not kayit_izinli_mi(eposta):
+                raise KayitKapali(KayitKapali.MESAJ)
             k = Kullanici(
                 ad=ad or kullanici_adi,
                 # E-postasını gizleyen GitHub kullanıcıları için GitHub'ın no-reply adresi
@@ -130,6 +146,8 @@ def google_ile_bul_veya_olustur(google_id: str, ad: str, eposta: str) -> dict:
             k.google_id = google_id
             k.google_eposta = eposta
         else:
+            if not kayit_izinli_mi(eposta):
+                raise KayitKapali(KayitKapali.MESAJ)
             k = Kullanici(
                 ad=ad or eposta.split("@")[0],
                 eposta=eposta.lower(),
