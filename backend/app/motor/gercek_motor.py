@@ -27,7 +27,7 @@ from pathlib import Path
 from app import ayarlar
 from app.analiz.kod_haritasi import HaritaHatasi, harita_cikar
 from app.calistirma import kayit
-from app.motor import arayuz, erisim, sandbox
+from app.motor import arayuz, erisim, sandbox, ux
 from app.motor.birim import birim_testi
 from app.motor.birim.sahte_senaryo import arac_yanitlari_yukle, senaryo_yukle
 from app.motor.icgoru import AJAN as ICGORU_AJANI
@@ -60,8 +60,10 @@ def desteklenmiyor(secim) -> str | None:
     Birim kısmına bu dosya, Arayüz kısmına app/motor/arayuz, Erişilebilirlik'e app/motor/erisim bakar."""
     if "erisilebilirlik" in secim.tur and (eksik := erisim.desteklenmiyor(secim)):
         return eksik
+    if "kullanilabilirlik" in secim.tur and (eksik := ux.desteklenmiyor(secim)):
+        return eksik
     kod_turleri = [t for t in secim.tur if t in ("birim", "arayuz")]
-    digerleri = [TUR_ADLARI[t] for t in secim.tur if t not in kod_turleri and t != "erisilebilirlik"]
+    digerleri = [TUR_ADLARI[t] for t in secim.tur if t not in kod_turleri and t not in DENETIM_TURLERI]
     if digerleri:
         ek = (f" {' ve '.join(digerleri)} seçimini kaldırıp {' + '.join(TUR_ADLARI[t] for t in kod_turleri)} ile "
               "deneyebilirsin." if kod_turleri else "")
@@ -79,8 +81,11 @@ def hazirlik_eksigi(secim) -> str | None:
     if "erisilebilirlik" in secim.tur:  # kurala dayalı tarama: Gemini anahtarı gerekmez (belge 53)
         if eksik := docker_hazirligi() or erisim.hazirlik_eksigi(secim):
             return eksik
-        if not any(t in secim.tur for t in ("birim", "arayuz")):
-            return None
+    if "kullanilabilirlik" in secim.tur:  # anahtar yoksa UX Yorumcu atlanır, bulgular şablonla (belge 58)
+        if eksik := docker_hazirligi() or ux.hazirlik_eksigi(secim):
+            return eksik
+    if not any(t in secim.tur for t in ("birim", "arayuz")):
+        return None
     if ayarlar.AJAN_LLM == "sahte":
         if "birim" in secim.tur and (not secim.ornek or not (SAHTE_SENARYOLAR / secim.ornek).is_dir()):
             return ("Sunucu anahtarsız sahte modelle çalışıyor (AJAN_LLM=sahte); bu ayarla yalnızca "
@@ -275,56 +280,77 @@ class _Bildirici:
 
 
 def _calistir_senkron(run_id: str, b: dict, sira) -> dict:
-    """İş parçacığında: seçildiyse Birim, ardından seçildiyse Arayüz. Sonucu sözlük olarak döndürür.
-    Birim + Arayüz'de birim başarısız olursa arayüz çalışmaz; ikisi de bitince rapor tek parça olur (K22)."""
+    """İş parçacığında: seçildiyse Birim, ardından seçildiyse Arayüz; sonra seçildiyse Kullanılabilirlik ve
+    Erişilebilirlik (site denetimleri). Sonucu sözlük olarak döndürür.
+    Birim + Arayüz'de birim başarısız olursa arayüz çalışmaz; ikisi de bitince kod raporu tek parça olur (K22).
+    Site denetimi de seçildiyse rapor parçalara ayrılır (`parcalar`, belge 56 ve 58)."""
     secim, klasor = b["secim"], ayarlar.YUKLEME_KLASORU / run_id
     klasor.mkdir(parents=True, exist_ok=True)
-    durdu, n = _DurduMu(run_id), ayarlar.AJAN_EN_FAZLA_TUR
-    birim_var, arayuz_var = "birim" in secim["tur"], "arayuz" in secim["tur"]
-    if "erisilebilirlik" in secim["tur"]:
-        if not (birim_var or arayuz_var):
-            return _erisim_senkron(run_id, b, klasor, durdu, _Bildirici(run_id, sira, durdu, _Ilerleme(1)))
-        # Kod testleri + Erişilebilirlik (belge 56): önce kod testleri (çubuğun %80'i), sonra tarama, rapor iki parça
-        b2 = {**b, "secim": {**secim, "tur": [t for t in secim["tur"] if t != "erisilebilirlik"]}}
-        bildir = _Bildirici(run_id, sira, durdu, _Ilerleme(n, 0.0, ERISIM_PAYI))
-        sonuc = _kod_senkron(run_id, b2, klasor, durdu, sira, ust=ERISIM_PAYI)
-        if sonuc["durum"] != "tamamlandi":
-            return sonuc
-        return _erisim_ekle(run_id, b, klasor, durdu, sira, sonuc)
-    return _kod_senkron(run_id, b, klasor, durdu, sira)
+    durdu = _DurduMu(run_id)
+    kod_var = any(t in secim["tur"] for t in ("birim", "arayuz"))
+    denetimler = [t for t in DENETIM_TURLERI if t in secim["tur"]]
+    if not denetimler:
+        return _kod_senkron(run_id, b, klasor, durdu, sira)
+    if not kod_var and len(denetimler) == 1:
+        return DENETIMLER[denetimler[0]](run_id, b, klasor, durdu, _Bildirici(run_id, sira, durdu, _Ilerleme(1)))
+    kod = None
+    if kod_var:
+        # Kod testleri çubuğun %80'i, site denetimleri kalanı (belge 56)
+        b2 = {**b, "secim": {**secim, "tur": [t for t in secim["tur"] if t not in DENETIM_TURLERI]}}
+        kod = _kod_senkron(run_id, b2, klasor, durdu, sira, ust=ERISIM_PAYI)
+        if kod["durum"] != "tamamlandi":
+            return kod
+    return _denetimleri_ekle(run_id, b, klasor, durdu, sira, kod, denetimler)
 
 
-ERISIM_PAYI = 0.8  # Kod testleri + Erişilebilirlik'te plan çubuğunun kod testlerine ayrılan kısmı
+ERISIM_PAYI = 0.8  # Kod testleri + site denetimlerinde plan çubuğunun kod testlerine ayrılan kısmı
+DENETIM_TURLERI = ("kullanilabilirlik", "erisilebilirlik")  # çalışan site üzerinde tek geçişte ölçülen testler
+PARCA_KIMLIGI = {"kullanilabilirlik": "ux", "erisilebilirlik": "erisim"}
 
 
-def _erisim_ekle(run_id: str, b: dict, klasor: Path, durdu: _DurduMu, sira, kod: dict) -> dict:
-    """Kod testleri bitti; Erişilebilirlik taramasını yapıp iki parçalı rapor kurar (belge 56).
-    Tarama başarısız olursa kod raporu yine verilir; Erişilebilirlik parçası nedeni gösterir."""
-    temel = kod.get("_son_metrik") or {}
-    bildir = _Bildirici(run_id, sira, durdu, _Ilerleme(1, ERISIM_PAYI, 1.0), temel)
-    e = _erisim_senkron(run_id, b, klasor, durdu, bildir)
-    if e["durum"] == "durduruldu":
-        return e
-    secim, kr = b["secim"], kod["_rapor"]
-    if e["durum"] == "tamamlandi":
-        er = e["_rapor"]
-    else:
-        er = {"tur": "erisilebilirlik", "durum": "hata", "runId": run_id, "proje": b["proje"],
-              "hata": e.get("hata") or "Erişilebilirlik taraması tamamlanamadı."}
-        log.warning("Erişilebilirlik parçası tamamlanamadı (run %s): %s", run_id, er["hata"])
-    ts = kr.get("testSayisi") or {}
-    testler = " ve ".join(f"{ts.get(t, 0)} {TUR_ADLARI[t].lower()}" for t in ("birim", "arayuz") if t in secim["tur"])
-    erisim_metni = (f"erişilebilirlik uyumu %{er['ozet']['uyum']}, {len(er['ihlaller'])} ihlal" if e["durum"] == "tamamlandi"
-                    else "erişilebilirlik taraması tamamlanamadı")
+def _denetimleri_ekle(run_id: str, b: dict, klasor: Path, durdu: _DurduMu, sira, kod: dict | None,
+                      denetimler: list[str]) -> dict:
+    """Kod testleri (varsa) bitti; site denetimlerini sırayla yapıp parçalı rapor kurar (belge 56, 58).
+    Bir denetim başarısız olursa öbür parçalar yine verilir; o parça nedeni gösterir. Hepsi başarısızsa ve kod testi
+    yoksa test hata ile biter."""
+    secim = b["secim"]
+    temel = (kod or {}).get("_son_metrik") or {}
+    bas = ERISIM_PAYI if kod else 0.0
+    pay = (1.0 - bas) / len(denetimler)
+    parcalar, ozetler, ek = [], [], {}
+    if kod:
+        kod_turleri = [t for t in secim["tur"] if t in ("birim", "arayuz")]
+        parcalar.append({"id": "kod", "ad": " + ".join(TUR_ADLARI[t] for t in kod_turleri), "rapor": kod["_rapor"]})
+        kr = kod["_rapor"]
+        ts = kr.get("testSayisi") or {}
+        testler = " ve ".join(f"{ts.get(t, 0)} {TUR_ADLARI[t].lower()}" for t in kod_turleri)
+        ozetler.append(f"{testler} testi, {len(kr.get('olasiHatalar') or [])} olası hata")
+    bildir = None
+    for i, tur in enumerate(denetimler):
+        bildir = _Bildirici(run_id, sira, durdu, _Ilerleme(1, bas + i * pay, bas + (i + 1) * pay), temel or None)
+        d = DENETIMLER[tur](run_id, b, klasor, durdu, bildir)
+        if d["durum"] == "durduruldu":
+            return d
+        temel = (bildir.son or {}).get("metrics") or temel
+        if d["durum"] == "tamamlandi":
+            r = d["_rapor"]
+            ozetler.append(f"erişilebilirlik uyumu %{r['ozet']['uyum']}, {len(r['ihlaller'])} ihlal" if tur == "erisilebilirlik"
+                           else f"UX skoru {r['ux']['skor']}, {len(r['bulgular'])} UX bulgusu")
+        else:
+            r = {"tur": tur, "durum": "hata", "runId": run_id, "proje": b["proje"],
+                 "hata": d.get("hata") or f"{TUR_ADLARI[tur]} testi tamamlanamadı."}
+            log.warning("%s parçası tamamlanamadı (run %s): %s", TUR_ADLARI[tur], run_id, r["hata"])
+            ozetler.append(f"{TUR_ADLARI[tur].lower()} testi tamamlanamadı")
+        parcalar.append({"id": PARCA_KIMLIGI[tur], "ad": TUR_ADLARI[tur], "rapor": r})
+        ek[PARCA_KIMLIGI[tur]] = {k: v for k, v in d.items() if k != "_rapor"}
+    if not kod and all(p["rapor"].get("durum") == "hata" for p in parcalar):
+        return {"durum": "hata", "hata": " ".join(p["rapor"]["hata"] for p in parcalar)}
     bildir({"type": "agent_step", "agent": "Raporlayıcı", "kind": "Analiz", "round": 1, "maxRounds": 1,
-            "message": f"Rapor hazır: {testler} testi, {len(kr.get('olasiHatalar') or [])} olası hata; {erisim_metni}.",
-            "metrics": (bildir.son or {}).get("metrics") or temel})
-    kod_turleri = [t for t in secim["tur"] if t in ("birim", "arayuz")]
-    birlesik = {k: kr.get(k) for k in ("proje", "runId", "tarih", "alan", "kaynak", "url", "dil", "motor", "turSayisi")}
-    birlesik.update({"tur": list(secim["tur"]), "parcalar": [
-        {"id": "kod", "ad": " + ".join(TUR_ADLARI[t] for t in kod_turleri), "rapor": kr},
-        {"id": "erisim", "ad": "Erişilebilirlik", "rapor": er}]})
-    return {**kod, "_rapor": birlesik, "erisim": {k: v for k, v in e.items() if k != "_rapor"}}
+            "message": f"Rapor hazır: {'; '.join(ozetler)}.", "metrics": temel}, birlestir=False)
+    ilk = next(p["rapor"] for p in parcalar if p["rapor"].get("durum") != "hata")
+    birlesik = {k: ilk.get(k) for k in ("proje", "runId", "tarih", "alan", "kaynak", "url", "dil", "motor", "turSayisi")}
+    birlesik.update({"tur": list(secim["tur"]), "parcalar": parcalar})
+    return {**(kod or {"durum": "tamamlandi"}), **ek, "_rapor": birlesik}
 
 
 def _kod_senkron(run_id: str, b: dict, klasor: Path, durdu: _DurduMu, sira, ust: float = 1.0) -> dict:
@@ -343,6 +369,8 @@ def _kod_senkron(run_id: str, b: dict, klasor: Path, durdu: _DurduMu, sira, ust:
 
     bildir = _Bildirici(run_id, sira, durdu, _Ilerleme(n, ust / 2 if birim_var else 0.0, ust), temel)
     sonuc = _arayuz_senkron(run_id, b, klasor, durdu, bildir, birim)
+    if birim is not None:
+        sonuc = _birim_arayuz_birlestir(sonuc, birim)
     if sonuc["durum"] == "tamamlandi" and ust == 1.0:  # Erişilebilirlik de seçildiyse "Rapor hazır" en sonda
         r, son = sonuc["_rapor"], bildir.son
         ts = r.get("testSayisi") or {}
@@ -353,6 +381,25 @@ def _kod_senkron(run_id: str, b: dict, klasor: Path, durdu: _DurduMu, sira, ust:
                 "round": son.get("round", 1), "maxRounds": son.get("maxRounds", n),
                 "metrics": son.get("metrics") or temel or {}}, birlestir=False)
     sonuc["_son_metrik"] = bildir.son.get("metrics") or temel or {}
+    return sonuc
+
+
+def _birim_arayuz_birlestir(sonuc: dict, birim: dict) -> dict:
+    """Birim + Arayüz (belge 57): arayüz kurulamaz ya da hata verirse birim raporu kaybolmaz, rapora sarı "Sonuç eksik"
+    kutusuyla arayüzün nedeni yazılır; arayüz model hatasıyla yarıda kaldıysa (`eksik`) bu da birleşik rapora geçer
+    (donmuş Arayüz kodu birleşik raporda birim alanlarını korur, arayüzün eksik / uyarı alanlarını eklemez)."""
+    if sonuc["durum"] in ("hata", "kurulumHatasi"):
+        neden = _kurulum_mesaji(sonuc) if sonuc["durum"] == "kurulumHatasi" else (sonuc.get("hata") or "bilinmeyen hata")
+        log.warning("Birim + Arayüz: arayüz testi tamamlanamadı, birim raporu veriliyor: %s", neden)
+        uyari = f"Arayüz testi çalıştırılamadı: {neden} Birim testinin sonuçları aşağıda."
+        if birim.get("uyari"):
+            uyari = f"{birim['uyari']} {uyari}"
+        return {**sonuc, "durum": "tamamlandi", "arayuz_hatasi": neden,
+                "_rapor": {**birim, "eksik": True, "uyari": uyari}}
+    if sonuc["durum"] == "tamamlandi" and sonuc.get("eksik"):
+        r = sonuc["_rapor"]
+        uyari = " ".join(x for x in (birim.get("uyari"), sonuc.get("uyari")) if x) or None
+        sonuc["_rapor"] = {**r, "eksik": True, "uyari": uyari}
     return sonuc
 
 
@@ -391,6 +438,35 @@ def _erisim_senkron(run_id: str, b: dict, klasor: Path, durdu: _DurduMu, bildir:
     except Exception as hata:  # noqa: BLE001
         log.exception("Erişilebilirlik testi hatası (run %s)", run_id)
         sonuc = {"durum": "hata", "hata": f"Erişilebilirlik testi tamamlanamadı ({type(hata).__name__}: {str(hata)[:160]})."}
+    return sonuc
+
+
+def _ux_senkron(run_id: str, b: dict, klasor: Path, durdu: _DurduMu, bildir: _Bildirici) -> dict:
+    """Kullanılabilirlik testi (app/motor/ux, belge 58): kurala dayalı ölçüm + UX Yorumcu (Gemini) → rapor.
+    Anahtar yoksa Yorumcu atlanır, bulgular ölçüm şablonlarıyla yazılır."""
+    secim, calisma = b["secim"], klasor / "ux"
+    calisma.mkdir(parents=True, exist_ok=True)
+    kaynak = None if secim.get("kaynak") == "url" else kaynak_klasoru(run_id, secim)
+    llm = None
+    if ayarlar.AJAN_LLM == "sahte":
+        from app.motor.ux.yorumcu import sahte_yanit
+        llm = LLMIstemcisi(SahteSaglayici([sahte_yanit]), dakika_istek=0, token_tavani=ayarlar.AJAN_TOKEN_TAVANI,
+                           durdu_mu=durdu, ayrintili_klasor=calisma / "istemler")
+    elif ayarlar.GEMINI_API_KEY:
+        llm = _llm_istemcisi(durdu, calisma, arayuz.SAHTE_SENARYO)
+    try:
+        sonuc = ux.ux_testi(secim, kaynak=kaynak, calisma=calisma, bildir=bildir, durdu_mu=durdu, llm=llm)
+        if sonuc.get("durum") == "tamamlandi":
+            sonuc["_rapor"] = ux.ux_raporu(sonuc, secim, run_id=run_id, proje=b["proje"], tarih=b["tarih"])
+    except Durduruldu:
+        sonuc = {"durum": "durduruldu"}
+    except Exception as hata:  # noqa: BLE001
+        log.exception("Kullanılabilirlik testi hatası (run %s)", run_id)
+        sonuc = {"durum": "hata", "hata": f"Kullanılabilirlik testi tamamlanamadı ({type(hata).__name__}: {str(hata)[:160]})."}
+    if llm is not None:
+        sonuc["token"] = llm.ozet()
+    (calisma / "sonuc.json").write_text(json.dumps({k: v for k, v in sonuc.items() if k != "_rapor"}, ensure_ascii=False,
+                                                   indent=2, default=str), encoding="utf-8")
     return sonuc
 
 
@@ -445,6 +521,9 @@ def _birim_senkron(run_id: str, b: dict, klasor: Path, durdu: _DurduMu, bildir: 
     (klasor / "sonuc.json").write_text(json.dumps({k: v for k, v in sonuc.items() if k != "_rapor"}, ensure_ascii=False, indent=2),
                                        encoding="utf-8")
     return sonuc
+
+
+DENETIMLER = {"kullanilabilirlik": _ux_senkron, "erisilebilirlik": _erisim_senkron}
 
 
 async def calistir(run_id: str) -> None:

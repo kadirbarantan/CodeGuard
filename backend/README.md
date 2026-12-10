@@ -102,6 +102,7 @@ Keşif ve Arayüz (E2E) testleri ayrı bir imajda çalışır: Python + Playwrig
 ```
 docker build -t codeguard-sandbox-playwright:3 sandbox/playwright   # imajı kur (bir kez; eski etiket kurulduysa :3 kısa sürer)
 docker build -t codeguard-sandbox-playwright:4 sandbox/playwright   # Erişilebilirlik taraması (belge 53; :3'ün katmanlarını kullanır, kısa sürer)
+docker build -t codeguard-sandbox-playwright:5 sandbox/playwright   # Kullanılabilirlik ölçümü (belge 58; ux kipi, kısa sürer)
 python -m http.server 8080 --directory ornekler/gorev-panosu        # geliştirme sitesi (ayrı pencerede)
 python araclar/arayuz_dene.py http://localhost:8080 ornekler/gorev-panosu-referans-testler
 python araclar/arayuz_ajan_dene.py http://localhost:8080 --sahte   # UI ajanları, anahtarsız (sahte senaryo)
@@ -162,7 +163,8 @@ Varsayılan olarak site sahte motorla çalışır (örnek verilerle). Gerçek aj
 MOTOR=gercek
 ```
 - Gerekenler: Docker Desktop açık, sandbox imajı kurulu (yukarıda), `GEMINI_API_KEY` dolu.
-- Birim testi **Python** ve **JavaScript / TypeScript** projelerde (kod yükleme, GitHub ya da "Örnek projeyle dene"). C# ya da PHP, Kullanılabilirlik ya da Erişilebilirlik seçilirse test başlamaz, sitede "Bu seçim henüz desteklenmiyor: …" bildirimi çıkar. JS/TS için `codeguard-sandbox-js:2` imajı gerekir.
+- Birim testi **Python**, **JavaScript / TypeScript**, **C#** ve **PHP** projelerde (kod yükleme, GitHub ya da "Örnek projeyle dene"); her dilin sandbox imajı gerekir (yukarıda).
+- **Kullanılabilirlik** (`app/motor/ux/`, belge 58) ve **Erişilebilirlik** (`app/motor/erisim/`, belge 53): site adresiyle (URL) ya da yüklenen koddaki statik siteyle, tek başına ya da başka türlerle birlikte; rapor parçalara ayrılır. Kullanılabilirlik `codeguard-sandbox-playwright:5` ister; Gemini anahtarı yoksa (ya da `AJAN_LLM=sahte`) bulgular ölçüm şablonlarıyla yazılır. Geliştirme sitesi `ornekler/ux-gelistirme` (5 bilinen sorun).
 - **Arayüz testi** `app/motor/arayuz/`'a bağlı (yalnızca Arayüz ya da Birim + Arayüz). Arayüz testi hazır olana kadar bu seçimler de "henüz desteklenmiyor" der. Birim + Arayüz'de önce birim, sonra arayüz çalışır; rapor tek parça olur.
 - Gemini anahtarı olmadan denemek için `AJAN_LLM=sahte`: yalnızca "Örnek projeyle dene" çalışır, yanıtlar `ornekler/sahte-ajan/<örnek>` senaryosundan gelir (Docker yine gerekir). Site şimdilik blog-api'yi gösterir; JS, C# ve PHP örnekleri API'den denenir (`"ornek": "otopark"`, `"ornek": "stok-takip"`, `"ornek": "kargo-takip"`).
 - Aynı anda tek test çalışır; ikinci test "Sıra" adımıyla bekler.

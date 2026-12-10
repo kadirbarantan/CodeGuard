@@ -125,9 +125,12 @@ class Konusma:
         self.gecmis: list = []
         self.istek_sayisi = 0
 
-    def gonder(self, metin: str, zorunlu: list[str] | None = None) -> Yanit:
-        self.gecmis.append(self.istemci.saglayici.kullanici_icerigi(metin))
-        return self._cagir(zorunlu, metin)
+    def gonder(self, metin: str, zorunlu: list[str] | None = None, gorseller: list[bytes] | None = None) -> Yanit:
+        """gorseller: JPEG ekran görüntüleri (UX Yorumcu, belge 58); verilmezse istek eskisiyle birebir aynı."""
+        saglayici = self.istemci.saglayici
+        icerik = saglayici.kullanici_icerigi(metin, gorseller=gorseller) if gorseller else saglayici.kullanici_icerigi(metin)
+        self.gecmis.append(icerik)
+        return self._cagir(zorunlu, metin + (f"\n[{len(gorseller)} ekran görüntüsü]" if gorseller else ""))
 
     def arac_sonuclari(self, sonuclar: list[tuple[AracCagrisi, dict]], zorunlu: list[str] | None = None) -> Yanit:
         self.gecmis.append(self.istemci.saglayici.arac_sonuclari_icerigi(sonuclar))
@@ -316,9 +319,11 @@ class GeminiSaglayici:
         self._istemci = genai.Client(api_key=api_key, http_options=types.HttpOptions(**secenekler))
         self.dusunme = (dusunme or "").strip().upper()
 
-    def kullanici_icerigi(self, metin: str):
+    def kullanici_icerigi(self, metin: str, gorseller: list[bytes] | None = None):
         t = self._types
-        return t.Content(role="user", parts=[t.Part.from_text(text=metin)])
+        parcalar = [t.Part.from_text(text=metin)]
+        parcalar += [t.Part.from_bytes(data=g, mime_type="image/jpeg") for g in (gorseller or [])]
+        return t.Content(role="user", parts=parcalar)
 
     def arac_sonuclari_icerigi(self, sonuclar: list[tuple[AracCagrisi, dict]]):
         t = self._types
@@ -433,8 +438,11 @@ class SahteSaglayici:
         self.arac_yanitlari = dict(arac_yanitlari or {})
         self.istekler: list[dict] = []
 
-    def kullanici_icerigi(self, metin: str) -> dict:
-        return {"rol": "kullanici", "metin": metin}
+    def kullanici_icerigi(self, metin: str, gorseller: list[bytes] | None = None) -> dict:
+        icerik = {"rol": "kullanici", "metin": metin}
+        if gorseller:
+            icerik["gorsel"] = len(gorseller)
+        return icerik
 
     def arac_sonuclari_icerigi(self, sonuclar: list[tuple[AracCagrisi, dict]]) -> dict:
         return {"rol": "arac", "sonuclar": [{"ad": c.ad, "sonuc": s} for c, s in sonuclar]}
