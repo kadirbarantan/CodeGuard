@@ -428,16 +428,29 @@ def _arayuz_senkron(run_id: str, b: dict, klasor: Path, durdu: _DurduMu, bildir:
 
 
 def _erisim_senkron(run_id: str, b: dict, klasor: Path, durdu: _DurduMu, bildir: _Bildirici) -> dict:
-    """Erişilebilirlik testi (app/motor/erisim, belge 53): kurala dayalı tarama → rapor. LLM kullanılmaz."""
+    """Erişilebilirlik testi (app/motor/erisim, belge 53): kurala dayalı tarama + Erişilebilirlik Yorumcu (Gemini;
+    görme simülasyonu ve anlam, belge 61) → rapor. Anahtar yoksa Yorumcu atlanır, kurala dayalı rapor tam gelir."""
     secim, calisma = b["secim"], klasor / "erisim"
+    calisma.mkdir(parents=True, exist_ok=True)
     kaynak = None if secim.get("kaynak") == "url" else kaynak_klasoru(run_id, secim)
+    llm = None
+    if ayarlar.AJAN_LLM == "sahte":
+        from app.motor.erisim.yorumcu import sahte_yanit
+        llm = LLMIstemcisi(SahteSaglayici([sahte_yanit]), dakika_istek=0, token_tavani=ayarlar.AJAN_TOKEN_TAVANI,
+                           durdu_mu=durdu, ayrintili_klasor=calisma / "istemler")
+    elif ayarlar.GEMINI_API_KEY:
+        llm = _llm_istemcisi(durdu, calisma, arayuz.SAHTE_SENARYO)
     try:
-        sonuc = erisim.erisim_testi(secim, kaynak=kaynak, calisma=calisma, bildir=bildir, durdu_mu=durdu)
+        sonuc = erisim.erisim_testi(secim, kaynak=kaynak, calisma=calisma, bildir=bildir, durdu_mu=durdu, llm=llm)
         if sonuc.get("durum") == "tamamlandi":
             sonuc["_rapor"] = erisim.erisim_raporu(sonuc, secim, run_id=run_id, proje=b["proje"], tarih=b["tarih"])
+    except Durduruldu:
+        sonuc = {"durum": "durduruldu"}
     except Exception as hata:  # noqa: BLE001
         log.exception("Erişilebilirlik testi hatası (run %s)", run_id)
         sonuc = {"durum": "hata", "hata": f"Erişilebilirlik testi tamamlanamadı ({type(hata).__name__}: {str(hata)[:160]})."}
+    if llm is not None:
+        sonuc["token"] = llm.ozet()
     return sonuc
 
 

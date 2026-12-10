@@ -255,6 +255,99 @@ def medya_tara(sayfa, url: str) -> dict:
     return sonuc
 
 
+# ── 2. aşama (belge 60'tan sonraki K notu): Gemini'ye gidecek görme simülasyonu görüntüleri ve anlam verisi ──
+EN_FAZLA_SIM_SAYFA = 3    # simülasyon görüntüsü alınan sayfa sayısı
+EN_FAZLA_GORSEL_KIRP = 8  # sitede toplam kırpılan görsel
+SIMULASYONLAR = {  # ad → CSS filtresi (renk körlüğü için SVG renk matrisi)
+    "normal": None,
+    "doteranopi": "url(#cg-doteranopi)", "protanopi": "url(#cg-protanopi)", "tritanopi": "url(#cg-tritanopi)",
+    "akromatopsi": "grayscale(1)", "bulanik": "blur(2px)",
+}
+_MATRIS = {
+    "protanopi": "0.567 0.433 0 0 0 0.558 0.442 0 0 0 0 0.242 0.758 0 0 0 0 0 1 0",
+    "doteranopi": "0.625 0.375 0 0 0 0.7 0.3 0 0 0 0 0.3 0.7 0 0 0 0 0 1 0",
+    "tritanopi": "0.95 0.05 0 0 0 0 0.433 0.567 0 0 0 0.475 0.525 0 0 0 0 0 1 0",
+}
+FILTRE_HAZIRLA_JS = """(matrisler) => {
+  if (document.getElementById('cg-filtreler')) return;
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.id = 'cg-filtreler'; svg.setAttribute('style', 'position:absolute;width:0;height:0');
+  for (const [ad, m] of Object.entries(matrisler)) {
+    const f = document.createElementNS(ns, 'filter'); f.id = 'cg-' + ad;
+    const c = document.createElementNS(ns, 'feColorMatrix'); c.setAttribute('type', 'matrix'); c.setAttribute('values', m);
+    f.appendChild(c); svg.appendChild(f);
+  }
+  document.body.appendChild(svg);
+}"""
+ANLAM_JS = r"""() => {
+  const gorunur = e => { const r = e.getBoundingClientRect(), s = getComputedStyle(e);
+    return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
+  const kisa = (t, n) => (t || '').replace(/\s+/g, ' ').trim().slice(0, n);
+  const ad = e => kisa(e.getAttribute('aria-label') || e.innerText || e.value ||
+    [...e.querySelectorAll('img[alt]')].map(i => i.alt).join(' ') || e.title, 80);
+  const secici = e => e.id ? '#' + e.id : e.tagName.toLowerCase() + (e.className && typeof e.className === 'string'
+    ? '.' + e.className.trim().split(/\s+/).slice(0, 2).join('.') : '');
+  const gorseller = [...document.querySelectorAll('img, [role=img], svg[aria-label]')].filter(gorunur).map((e, i) => {
+    const r = e.getBoundingClientRect();
+    return { sira: i, secici: secici(e), alt: e.hasAttribute('alt') ? e.getAttribute('alt') : (e.getAttribute('aria-label')),
+      dosya: (e.getAttribute('src') || '').split('/').pop().slice(0, 60), en: Math.round(r.width), boy: Math.round(r.height) };
+  }).filter(g => g.en >= 24 && g.boy >= 24).slice(0, 12);
+  const baglantilar = [...document.querySelectorAll('a[href]')].filter(gorunur).map(e => ({ secici: secici(e), ad: ad(e),
+    hedef: kisa(e.getAttribute('href'), 60), baglam: kisa(e.parentElement && e.parentElement.innerText, 120) })).slice(0, 30);
+  const dugmeler = [...document.querySelectorAll('button, [role=button], input[type=submit], input[type=button]')]
+    .filter(gorunur).map(e => ({ secici: secici(e), ad: ad(e) })).slice(0, 20);
+  const basliklar = [...document.querySelectorAll('h1,h2,h3,h4')].filter(gorunur)
+    .map(e => ({ duzey: +e.tagName[1], metin: kisa(e.innerText, 80) })).slice(0, 20);
+  const alanlar = [...document.querySelectorAll('input:not([type=hidden]):not([type=submit]):not([type=button]), select, textarea')]
+    .filter(gorunur).map(e => { const l = e.labels && e.labels[0];
+      return { secici: secici(e), etiket: kisa(l ? l.innerText : (e.getAttribute('aria-label') || ''), 60),
+               ipucu: kisa(e.placeholder, 60), tur: e.type || e.tagName.toLowerCase() }; }).slice(0, 15);
+  return { baslik: document.title, dil: document.documentElement.lang || null, gorseller, baglantilar, dugmeler, basliklar, alanlar };
+}"""
+_SAYAC = {"sim": 0, "kirp": 0}
+
+
+def simulasyon_cek(sayfa, url: str, yol: str) -> dict:
+    """İlk ekranın normal ve filtreli JPEG görüntüleri (/cikti/gorsel/); Gemini karşılaştırır."""
+    if _SAYAC["sim"] >= EN_FAZLA_SIM_SAYFA:
+        return {"atlandi": True}
+    _SAYAC["sim"] += 1
+    _git(sayfa, url)
+    sayfa.evaluate(FILTRE_HAZIRLA_JS, _MATRIS)
+    klasor = CIKTI / "gorsel"
+    klasor.mkdir(exist_ok=True)
+    dosyalar = {}
+    for ad, filtre in SIMULASYONLAR.items():
+        sayfa.evaluate("(f) => { document.documentElement.style.filter = f || ''; }", filtre)
+        _bekle(sayfa, 150)
+        dosya = f"sim{_SAYAC['sim']}_{ad}.jpg"
+        sayfa.screenshot(path=str(klasor / dosya), type="jpeg", quality=55)
+        dosyalar[ad] = f"gorsel/{dosya}"
+    sayfa.evaluate("() => { document.documentElement.style.filter = ''; }")
+    return {"yol": yol, "dosyalar": dosyalar}
+
+
+def anlam_topla(sayfa, url: str) -> dict:
+    """Alt metin, bağlantı, düğme, başlık ve etiket metinleri; görsellerin kırpılmış hâli (/cikti/gorsel/)."""
+    _git(sayfa, url)
+    veri = sayfa.evaluate(ANLAM_JS)
+    klasor = CIKTI / "gorsel"
+    klasor.mkdir(exist_ok=True)
+    yer = sayfa.locator("img, [role=img], svg[aria-label]")
+    for g in veri["gorseller"]:
+        if _SAYAC["kirp"] >= EN_FAZLA_GORSEL_KIRP:
+            break
+        try:
+            _SAYAC["kirp"] += 1
+            dosya = f"gorsel{_SAYAC['kirp']}.jpg"
+            yer.nth(g["sira"]).screenshot(path=str(klasor / dosya), type="jpeg", quality=60, timeout=3000)
+            g["kirpim"] = f"gorsel/{dosya}"
+        except Exception:  # noqa: BLE001 — görüntü alınamazsa yalnızca metin gider
+            pass
+    return veri
+
+
 def sayfayi_tara(sayfa, kayit: dict) -> dict:
     from playwright.sync_api import Error as PlaywrightHatasi
     url, sonuc = kayit["url"], {"yol": kayit["yol"], "url": kayit["url"], "giris_sonrasi": bool(kayit.get("giris_sonrasi"))}
@@ -262,7 +355,9 @@ def sayfayi_tara(sayfa, kayit: dict) -> dict:
                     ("klavye", lambda: (_git(sayfa, url), klavye_tara(sayfa))[1]),
                     ("yenidenAkis", lambda: yeniden_akis_tara(sayfa, url)),
                     ("medya", lambda: (_git(sayfa, url), medya_tara(sayfa, url))[1]),
-                    ("formlar", lambda: formlari_tara(sayfa, url))):
+                    ("formlar", lambda: formlari_tara(sayfa, url)),
+                    ("anlam", lambda: anlam_topla(sayfa, url)),
+                    ("simulasyon", lambda: simulasyon_cek(sayfa, url, kayit["yol"]))):
         try:
             sonuc[ad] = is_()
         except PlaywrightHatasi as hata:

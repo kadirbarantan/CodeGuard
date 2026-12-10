@@ -1,7 +1,7 @@
 {
   "proje": "erisim-deneme",
   "tur": "erisilebilirlik",
-  "not": "Geliştirme sitesi (belge 53). Değerlendirme sitesi değildir.",
+  "not": "Geliştirme sitesi (belge 53, 2. aşama ekleri belge 61). Değerlendirme sitesi değildir. 1–12 kurala dayalı, 13–16 Gemini ile.",
   "hatalar": [
     {
       "no": 1,
@@ -74,6 +74,30 @@
       "sayfa": "index.html",
       "wcag": "2.2.2",
       "aciklama": ".duyuru sonsuz animasyon, durdurulamıyor, hareketi azalt'ı yok sayıyor"
+    },
+    {
+      "no": 13,
+      "sayfa": "urunler.html",
+      "wcag": "1.1.1",
+      "aciklama": "Görselin alt metni anlamsız (\"görsel\"); 2. aşama (Gemini anlam denetimi)"
+    },
+    {
+      "no": 14,
+      "sayfa": "urunler.html",
+      "wcag": "2.4.4",
+      "aciklama": "Bağlantı metni \"buraya tıklayın\"; amacı tek başına anlaşılmıyor (Gemini)"
+    },
+    {
+      "no": 15,
+      "sayfa": "iletisim.html",
+      "wcag": "2.4.6",
+      "aciklama": "Form alanının etiketi anlamsız (\"Alan 1\") (Gemini)"
+    },
+    {
+      "no": 16,
+      "sayfa": "urunler.html",
+      "wcag": "1.4.1",
+      "aciklama": "Stok durumu yalnızca yeşil / kırmızı noktayla gösteriliyor (görme simülasyonu, Gemini)"
     }
   ]
 }

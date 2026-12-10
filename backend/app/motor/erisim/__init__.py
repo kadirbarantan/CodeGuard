@@ -20,9 +20,10 @@ from typing import Callable
 from app.motor.arayuz import statik_site_bul, tarayici
 from app.motor.sandbox import SandboxHatasi
 
+from . import yorumcu
 from .kurallar import AXE_KURALLARI, GRUP, OLCUT_ADI, OLCUTLER, ONEM, ONEM_SIRASI, olcut
 
-IMAJ = "codeguard-sandbox-playwright:4"  # :4 (09.12): erisim.py, axe-core 4.14.1, giriş noktası baslat.py
+IMAJ = "codeguard-sandbox-playwright:6"  # :4 (09.12): erisim.py, axe-core; :6 (10.12, belge 61): simülasyon ve anlam verisi
 DESTEKLENMIYOR = "Bu seçim henüz desteklenmiyor"
 AJAN = "Erişilebilirlik Tarayıcı"
 WCAG = "WCAG 2.2 AA"
@@ -51,8 +52,9 @@ def _metrik(uyum, ihlal: int, kritik: int) -> dict:
 
 
 def erisim_testi(secim: dict, *, kaynak: Path | None, calisma: Path, bildir: Callable[[dict], None],
-                 durdu_mu: Callable[[], bool]) -> dict:
-    """Taramayı yapar ve rapora girecek bölümleri hazırlar (senkron; gercek_motor iş parçacığında çağırır)."""
+                 durdu_mu: Callable[[], bool], llm=None) -> dict:
+    """Taramayı yapar ve rapora girecek bölümleri hazırlar (senkron; gercek_motor iş parçacığında çağırır).
+    llm: Erişilebilirlik Yorumcu için (belge 61); None ise görme simülasyonu ve anlam denetimi atlanır."""
     calisma = Path(calisma)
     calisma.mkdir(parents=True, exist_ok=True)
     site = None
@@ -88,7 +90,12 @@ def erisim_testi(secim: dict, *, kaynak: Path | None, calisma: Path, bildir: Cal
     ham = json.loads(dosya.read_text(encoding="utf-8"))
     if not ham.get("sayfalar"):
         return {"durum": "hata", "hata": f"Siteye ulaşılamadı ya da taranacak sayfa bulunamadı ({nereye})."}
-    bolumler = rapor_bolumleri(ham, site=site, kok=Path(kaynak).resolve() if kaynak else None)
+    adim("LLM", "Görme simülasyonu (renk körlükleri, bulanık görme) ve anlam denetimi (alt metin, bağlantı ve düğme "
+                "metinleri) Erişilebilirlik Yorumcu'ya veriliyor." if llm else
+                "Görme simülasyonu ve anlam denetimi atlandı (Gemini anahtarı yok); kurala dayalı sonuçlar derleniyor.",
+         None, 0.5)
+    y = yorumcu.yorumla(llm, ham, cikti)
+    bolumler = rapor_bolumleri(ham, site=site, kok=Path(kaynak).resolve() if kaynak else None, yorum=y)
     o = bolumler["ozet"]
     kritik = sum(1 for i in bolumler["ihlaller"] if i["onem"] == "kritik")
     m = _metrik(o["uyum"], len(bolumler["ihlaller"]), kritik)
@@ -101,7 +108,8 @@ def erisim_testi(secim: dict, *, kaynak: Path | None, calisma: Path, bildir: Cal
                      f"{sayilar['Form senaryosu'] + sayilar['Medya ve hareket']}.", m, 0.8)
     adim("Analiz", f"Rapor hazır: uyum %{o['uyum']} ({o['gecen']} / {o['denetlenen']} ölçüt), "
                    f"{len(bolumler['ihlaller'])} ihlal türü, {kritik} kritik.", m, 1.0)
-    return {"durum": "tamamlandi", "bolumler": bolumler, "sure_sn": ham.get("sure_sn"), "giris": ham.get("giris")}
+    return {"durum": "tamamlandi", "bolumler": bolumler, "sure_sn": ham.get("sure_sn"), "giris": ham.get("giris"),
+            "eksik": y["eksik"], "uyari": y["uyari"], "yorumcu": {k: y[k] for k in ("model", "atilan")}}
 
 
 def erisim_raporu(sonuc: dict, secim: dict, *, run_id: str, proje: str, tarih: str) -> dict:
@@ -112,7 +120,8 @@ def erisim_raporu(sonuc: dict, secim: dict, *, run_id: str, proje: str, tarih: s
         "dil": secim.get("dil"), "wcag": WCAG, "motor": "gercek",
         "ozet": {"uyum": b["ozet"]["uyum"], "lighthouse": None, "sayfa": b["ozet"]["sayfa"]},
         "olcutler": b["olcutler"], "ihlaller": b["ihlaller"], "klavye": b["klavye"],
-        "sekmeSirasi": b["sekmeSirasi"], "simulasyon": None, "kontrast": b["kontrast"],
+        "sekmeSirasi": b["sekmeSirasi"], "simulasyon": b.get("simulasyon"), "kontrast": b["kontrast"],
+        "eksik": bool(sonuc.get("eksik")), "uyari": sonuc.get("uyari"),
     }
 
 
@@ -161,7 +170,22 @@ def kaynak_bul(kok: Path | None, site: Path | None, html: str, yol: str = "/") -
     return None
 
 
-def rapor_bolumleri(ham: dict, *, site: Path | None = None, kok: Path | None = None) -> dict:
+def metin_kaynagi(kok: Path | None, site: Path | None, metin: str, yol: str) -> dict | None:
+    """Yapay zekâ bulgusunu (sorunlu metin) kaynak dosyadaki satıra bağlar."""
+    if not kok or not site or len(metin) < 3:
+        return None
+    for dosya in _dosya_sirasi(site, yol):
+        try:
+            satirlar = dosya.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            continue
+        for n, satir in enumerate(satirlar, 1):
+            if metin in satir:
+                return {"dosya": dosya.relative_to(kok).as_posix(), "satir": n, "kod": satir.strip()[:300]}
+    return None
+
+
+def rapor_bolumleri(ham: dict, *, site: Path | None = None, kok: Path | None = None, yorum: dict | None = None) -> dict:
     sayfalar = [s for s in ham.get("sayfalar") or []]
     toplam = len(sayfalar)
     ihlaller: list[dict] = []
@@ -287,6 +311,21 @@ def rapor_bolumleri(ham: dict, *, site: Path | None = None, kok: Path | None = N
              "dikkat ve vestibüler bozukluğu olan kullanıcıları rahatsız eder.",
              "Animasyonu birkaç saniyede bitir ya da durdur düğmesi ekle; @media (prefers-reduced-motion: reduce) içinde kapat.")
 
+    # 3. Erişilebilirlik Yorumcu (Gemini, belge 61): anlam ve görme simülasyonu bulguları
+    yorum = yorum or {}
+    for i in yorum.get("ihlaller") or []:
+        i = dict(i)
+        metin = i.pop("kaynak_html", "")
+        i["kaynak"] = metin_kaynagi(kok, site, metin, i["sayfa"]) if metin else None
+        ihlaller.append(i)
+    test_edilen |= set(yorum.get("test_edilen") or ())
+    simulasyon = yorum.get("simulasyon")
+    if simulasyon is not None:  # 320 px satırı yapay zekâsız, yeniden akış ölçümünden
+        simulasyon = simulasyon + [{"ad": "320 px / %400", "aciklama": "Yakınlaştırma ve dar ekran",
+                                    "sonuc": "sorun" if akis else "temiz",
+                                    "bulgu": (f"{', '.join(sorted({y for y, _ in akis}))} yatay kaydırma istiyor."
+                                              if akis else "Yatay kaydırma gereken sayfa yok.")}]
+
     ihlaller.sort(key=lambda i: (ONEM_SIRASI.get(i["onem"], 9), i["wcag"]))
     kalan = {i["wcag"] for i in ihlaller}
     olcutler = []
@@ -312,5 +351,5 @@ def rapor_bolumleri(ham: dict, *, site: Path | None = None, kok: Path | None = N
         "ozet": {"uyum": round(100 * gecen / denetlenen) if denetlenen else None, "sayfa": toplam,
                  "gecen": gecen, "denetlenen": denetlenen},
         "olcutler": olcutler, "ihlaller": ihlaller, "klavye": klavye_satir, "sekmeSirasi": sekme,
-        "kontrast": kontrast[:20],
+        "kontrast": kontrast[:20], "simulasyon": simulasyon,
     }

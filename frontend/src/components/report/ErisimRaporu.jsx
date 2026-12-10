@@ -186,6 +186,10 @@ function EngelGruplari({ report }) {
         })}
       </ul>
 
+      {!report.simulasyon && !report.eksik && report.uyari && (
+        <p className="rounded-xl border border-border bg-surface px-4 py-3 text-sm text-muted">{report.uyari}</p>
+      )}
+
       {report.simulasyon && (
         <section className={kutu}>
           <h3 className="mb-1 flex items-center gap-2 font-semibold text-text">
@@ -193,7 +197,7 @@ function EngelGruplari({ report }) {
             Görme simülasyonu ve yakınlaştırma
           </h3>
           <p className="mb-3 text-xs text-muted">
-            Sayfalar Chromium'un görme bozukluğu öykünmesiyle açıldı; ekran görüntüleri Gemini ile normal görünümle karşılaştırıldı.
+            İlk sayfalar renk körlüğü, renk görmeme ve bulanık görme filtreleriyle açıldı; ekran görüntüleri Gemini ile normal görünümle karşılaştırıldı.
           </p>
           <ul className="divide-y divide-border">
             {report.simulasyon.map((s) => (
