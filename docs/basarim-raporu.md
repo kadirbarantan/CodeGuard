@@ -1,8 +1,8 @@
 # CodeGuard — Başarım Raporu
 
-> Sürüm: 11.12.2026 (taslak). Birim, Arayüz ve Kullanılabilirlik ölçümleri tamam; Erişilebilirlik ölçümü
-> bekleniyor (bölüm 5). Ölçülen ajan sürümleri: birim `birim-donduruldu` (`e518b2b`), Arayüz `6361833`.
-> Ayrıntılı kayıtlar: proje belgeleri 41 (Arayüz), 51 ve 55 (birim).
+> Sürüm: 11.12.2026 (taslak). Birim, Arayüz, Erişilebilirlik ve Kullanılabilirlik ölçümleri tamam. Ölçülen ajan
+> sürümleri: birim `birim-donduruldu` (`e518b2b`), Arayüz `6361833`, Erişilebilirlik `7a0688c`.
+> Ayrıntılı kayıtlar: proje belgeleri 41 (Arayüz), 51 ve 55 (birim), 65 (Kullanılabilirlik), 66 (Erişilebilirlik).
 
 ## 1. Amaç ve sorular
 
@@ -118,9 +118,62 @@ Site: kose-kafe (statik, 5 bilinen hata); 3 geçerli çalıştırma (2'si yükle
 ## 5. Erişilebilirlik testi
 
 Kurala dayalı tarama (axe-core, WCAG 2.2 AA; klavye, odak tuzağı, 320 px, form duyurusu, medya / hareket) ve
-2. aşamada Erişilebilirlik Yorumcu (Gemini; görme simülasyonu, anlam denetimi). Geliştirme sitesi `erisim-deneme`:
-1. aşamada 12/12, 2. aşamada 16/16 bilinen sorun; gorev-panosu ve kose-kafe'de yanlış alarm 0 (belge 53, 61).
-**Değerlendirme sitesiyle ölçüm: bekleniyor** (Hümeyra).
+2. aşamada Erişilebilirlik Yorumcu (Gemini; görme simülasyonu, anlam denetimi; bulgu toplanan bir öğeye
+dayanmazsa atılır). Geliştirme sitesi `erisim-deneme`: 1. aşamada 12/12, 2. aşamada 16/16 bilinen sorun;
+gorev-panosu ve kose-kafe'de yanlış alarm 0 (belge 53, 61).
+
+**Değerlendirme sitesi:** `cinaralti-kutuphane` (6 sayfa, statik; Hümeyra'nın sohbeti hazırladı). Erişilebilirlik
+motoru önce main `7a0688c`'de donduruldu, site sonra yazıldı; ölçüm sırasında motora dokunulmadı. 20 bilinen hata:
+12'si kurala dayalı denetimlerin, 5'i yalnızca Yorumcu'nun kapsamında, 3'ü motorun kapsamı dışında (bilerek kondu).
+2 sayfa hatasız (yanlış alarm denetimi). Hata → denetim eşlemesi ölçümden önce yazıldı
+(`cinaralti-kutuphane-eslesme.json`); tespitler öğe düzeyinde eşleştirildi (`araclar/erisim_olcum.py`).
+3 çalıştırma, `gemini-3.8-flash`, 11.12.2026.
+
+| Ölçüt | Sonuç (3 tekrarda aynı) |
+|---|---|
+| Yakalanan bilinen hata (raporda) | **15 / 20**; kapsamdaki 17 hatanın 15'i (%88) |
+| — kurala dayalı kapsamdakiler | 11 / 12 |
+| — yalnızca Yorumcu'nun kapsamındakiler | 4 / 5 (model 5'ini de buldu; 1'i kilitte atıldı, aşağıda) |
+| Kapsam dışı hatalar | 0 / 3 (beklendiği gibi) |
+| Yanlış alarm (hatasız sayfalarda / listede olmayan tespit) | 0 / 0 |
+| WCAG uyumu | %30 (rapordaki 15 ihlal türü) |
+| Süre, token | 76–88 sn; ~33 500 token (tek Yorumcu isteği) |
+
+| No | Hata (WCAG) | Denetim | Sonuç |
+|---|---|---|---|
+| 1 | Görselde alt yok (1.1.1) | axe-core | 3/3 |
+| 2 | Düşük kontrastlı metin (1.4.3) | axe-core | 3/3 |
+| 3 | Durdurulamayan kayan bant (2.2.2) | Hareket | 3/3 |
+| 4 | Alt metni dosya adı (1.1.1) | Yorumcu (anlam) | 3/3 |
+| 5 | Yabancı dilde paragraf işaretsiz (3.1.2) | — | Kapsam dışı |
+| 6 | Sayfa dili yok (3.1.1) | axe-core | 3/3 |
+| 7 | Odak görünmüyor (2.4.7) | Klavye | 3/3 |
+| 8 | Videoda altyazı yok (1.2.2) | Medya | 3/3 |
+| 9 | Bilgi yalnızca renkle (1.4.1) | Yorumcu (görme simülasyonu) | 3/3 |
+| 10 | "Devamı" bağlantıları (2.4.4) | Yorumcu (anlam) | 3/3 |
+| 11 | Yalnızca yer tutucu metinli arama kutusu (3.3.2) | axe-core / Yorumcu | **Kaçtı** |
+| 12 | Klavyeyle ulaşılamayan öğe (2.1.1) | Klavye | 3/3 |
+| 13 | Adsız simge düğmeler (4.1.2) | axe-core | 3/3 |
+| 14 | 320 px'te yatay kaydırma (1.4.10) | Yeniden akış | 3/3 |
+| 15 | İçeriği anlatmayan başlık (2.4.6) | Yorumcu (anlam) | **Kaçtı** (model buldu, kilit attı) |
+| 16 | Görsel sıra ≠ okuma sırası (1.3.2) | — | Kapsam dışı |
+| 17 | Klavye tuzağı (2.1.2) | Klavye | 3/3 |
+| 18 | Form hatası duyurulmuyor (4.1.3) | Form | 3/3 |
+| 19 | Belirsiz alan etiketi (3.3.2) | Yorumcu (anlam) | 3/3 |
+| 20 | Uyarısız süre sınırı (2.2.1) | — | Kapsam dışı |
+
+**Kaçan iki hata:**
+- *11:* axe-core yer tutucu metni (placeholder) erişilebilir ad saydığı için alanı etiketli kabul ediyor; Yorumcu
+  da (alanın etiketi boş, ipucu dolu olarak verildi) bunu sorun saymadı.
+- *15:* Yorumcu üç tekrarda da başlığı doğru buldu, ama bulgu `element: "h2"` ile geldi. Tarayıcı başlıkları
+  seçicisiz topluyor (`erisim.py`, `ANLAM_JS` → `basliklar`), kilit ise bulgunun toplanan öğelerden birine
+  dayanmasını istiyor; bu yüzden başlık türündeki bulgular hiçbir zaman kilitten geçemiyor (her tekrarda "atılan 1"
+  bu bulgu). Motor dondurulduğu için düzeltilmedi; olduğu gibi raporlandı.
+
+**Bulgular:** Kurala dayalı tarama belirlenimci ve kapsamındaki hatalarda tam yakına yakın (11/12); Yorumcu
+kuralların ölçemediği anlam ve renk hatalarının 4/5'ini ekledi, üç tekrarda aynı sonucu verdi ve yanlış alarm
+üretmedi. Kilit uydurma bulguyu engellerken, toplanan veride seçicisi olmayan doğru bir bulguyu da düşürdü (UX'teki
+eleme sorununa benzer, bölüm 6).
 
 ## 6. Kullanılabilirlik (UX) testi
 
@@ -170,6 +223,10 @@ eleme yetkisi, model eksik bağlamla çalıştığında doğru bir bulguyu da d�
   (maas-bordro %69,6: `netMaas`'ın bütün testleri hata yüzünden Olası Hata).
 - **Model:** ücretsiz / ucuz model (`flash-lite`) kullanıldı; daha güçlü bir modelle sonuçlar değişebilir.
   Model çıktısı belirlenimci değil.
+- **Erişilebilirlik:** tek değerlendirme sitesi; hataları WCAG ölçütlerine göre motoru geliştiren aynı sohbet
+  hazırladı (bağımsız bir test seti değil). Site yazılırken yalnızca kurala dayalı bir deneme taraması yapıldı ve
+  yalnızca istenmeden oluşan iki hatayı (simge düğme rengi, video genişliği) gidermek için kullanıldı; hata listesi
+  ve eşleşme değişmedi. Ekran okuyucuyla elle deneme yapılmadı.
 - **Kullanılabilirlik:** tek değerlendirme sitesi; yalnızca ölçülebilir düzen ve renk kuralları (okuma deseni,
   ana düğme, paragraf, renk), etkileşim ve içerik anlaşılırlığı (ör. belirsiz düğme adları) denetlenmez.
 - **Kapsam dışı:** başlatma komutu ya da derleme isteyen web uygulamalarında Arayüz / site denetimleri; Oyun, Mobil
@@ -182,5 +239,6 @@ python araclar/olcum.py --tekrar 3                       # birim: 5 proje × dö
 python araclar/arayuz_ajan_dene.py --kod ornekler/degerlendirme/kose-kafe \
        --karsilastir ornekler/degerlendirme/kose-kafe-bilinen-hatalar.json   # Arayüz (3 kez)
 python araclar/ux_olcum.py                               # Kullanılabilirlik: atlas-spor × 3
+python araclar/erisim_olcum.py                           # Erişilebilirlik: cinaralti-kutuphane × 3
 ```
-Çıktılar `olcum-sonuclari/k7/`, `olcum-sonuclari/ux/` (`ozet.md`, `olcum.csv`, `elle-inceleme.md`) ve `ajan-ciktilari/` altında.
+Çıktılar `olcum-sonuclari/k7/`, `olcum-sonuclari/ux/`, `olcum-sonuclari/erisim/` (`ozet.md`, `olcum.csv`, `elle-inceleme.md`) ve `ajan-ciktilari/` altında.

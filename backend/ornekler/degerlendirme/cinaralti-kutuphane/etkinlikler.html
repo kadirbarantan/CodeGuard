@@ -1,0 +1,51 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Etkinlikler · Çınaraltı Halk Kütüphanesi</title>
+  <link rel="stylesheet" href="stil.css">
+</head>
+<body>
+  <a class="atla" href="#icerik">İçeriğe geç</a>
+  <header>
+    <p class="logo">Çınaraltı Halk Kütüphanesi</p>
+    <nav aria-label="Ana menü">
+      <ul>
+        <li><a href="index.html">Ana sayfa</a></li>
+        <li><a href="etkinlikler.html" aria-current="page">Etkinlikler</a></li>
+        <li><a href="katalog.html">Katalog</a></li>
+        <li><a href="uyelik.html">Üyelik</a></li>
+        <li><a href="hakkimizda.html">Hakkımızda</a></li>
+        <li><a href="iletisim.html">İletişim</a></li>
+      </ul>
+    </nav>
+  </header>
+  <main id="icerik">
+    <h1>Etkinlik takvimi</h1>
+    <p>Renkler: <span class="tur tur-cocuk"></span> <span class="tur tur-yetiskin"></span> <span class="tur tur-atolye"></span></p>
+    <table id="etkinlik-tablosu">
+      <thead><tr><th>Tarih</th><th>Etkinlik</th><th>Tür</th><th>Kayıt</th></tr></thead>
+      <tbody>
+        <tr><td>13 Aralık</td><td>Cumartesi masal saati</td><td><span class="tur tur-cocuk"></span></td>
+            <td><a class="kayit-link" id="kayit-masal" href="uyelik.html">Kayıt ol</a></td></tr>
+        <tr><td>17 Aralık</td><td>Yazarla söyleşi</td><td><span class="tur tur-yetiskin"></span></td>
+            <td><a class="kayit-link" id="kayit-soylesi" href="uyelik.html">Kayıt ol</a></td></tr>
+        <tr><td>20 Aralık</td><td>Ciltleme atölyesi</td><td><span class="tur tur-atolye"></span></td>
+            <td><a class="kayit-link" id="kayit-atolye" href="uyelik.html">Kayıt ol</a></td></tr>
+      </tbody>
+    </table>
+    <h2>Etkinlik notları</h2>
+    <ul class="kartlar">
+      <li class="kart"><h3>Masal saati</h3><p>4–7 yaş için, ebeveynle birlikte.</p><a id="devam-1" href="hakkimizda.html">Devamı</a></li>
+      <li class="kart"><h3>Söyleşi</h3><p>Söyleşi sonunda imza günü yapılacak.</p><a id="devam-2" href="hakkimizda.html">Devamı</a></li>
+      <li class="kart"><h3>Atölye</h3><p>Malzemeler kütüphaneden; yer sınırlı.</p><a id="devam-3" href="hakkimizda.html">Devamı</a></li>
+    </ul>
+    <h2>Geçen ayın söyleşisinden</h2>
+    <video id="soylesi-video" controls width="480" poster="salon.svg">
+      <source src="soylesi.mp4" type="video/mp4">
+    </video>
+  </main>
+  <footer>© 2026 Çınaraltı Halk Kütüphanesi · <a href="iletisim.html">İletişim</a></footer>
+</body>
+</html>
