@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>İletişim · Çınaraltı Halk Kütüphanesi</title>
+  <link rel="stylesheet" href="stil.css">
+</head>
+<body>
+  <a class="atla" href="#icerik">İçeriğe geç</a>
+  <header>
+    <p class="logo">Çınaraltı Halk Kütüphanesi</p>
+    <nav aria-label="Ana menü">
+      <ul>
+        <li><a href="index.html">Ana sayfa</a></li>
+        <li><a href="etkinlikler.html">Etkinlikler</a></li>
+        <li><a href="katalog.html">Katalog</a></li>
+        <li><a href="uyelik.html">Üyelik</a></li>
+        <li><a href="hakkimizda.html">Hakkımızda</a></li>
+        <li><a href="iletisim.html" aria-current="page">İletişim</a></li>
+      </ul>
+    </nav>
+  </header>
+  <main id="icerik">
+    <h1>İletişim</h1>
+    <p>Telefon: <a href="tel:+902120000000">0212 000 00 00</a> · E-posta: <a href="mailto:bilgi@cinaralti.example">bilgi@cinaralti.example</a></p>
+    <h2>Bize yazın</h2>
+    <form id="iletisim-formu" novalidate>
+      <label for="i-ad">Adınız</label>
+      <input id="i-ad" name="ad" autocomplete="name" aria-describedby="iletisim-hatasi">
+      <label for="i-mesaj">Mesajınız</label>
+      <textarea id="i-mesaj" name="mesaj" rows="4" aria-describedby="iletisim-hatasi"></textarea>
+      <p id="iletisim-hatasi" class="uyari" role="alert"></p>
+      <button type="submit">Gönder</button>
+    </form>
+  </main>
+  <script>
+    document.getElementById('iletisim-formu').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const alanlar = ['i-ad', 'i-mesaj'].map((id) => document.getElementById(id));
+      const bos = alanlar.filter((a) => !a.value.trim());
+      alanlar.forEach((a) => a.setAttribute('aria-invalid', bos.includes(a) ? 'true' : 'false'));
+      document.getElementById('iletisim-hatasi').textContent = bos.length ? 'Ad ve mesaj alanları boş bırakılamaz.' : 'Mesajınız gönderildi.';
+    });
+  </script>
+  <footer>© 2026 Çınaraltı Halk Kütüphanesi · <a href="iletisim.html">İletişim</a></footer>
+</body>
+</html>

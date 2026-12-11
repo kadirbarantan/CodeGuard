@@ -1,0 +1,120 @@
+{
+  "not": "Ölçümden önce yazıldı. Hata no → onu yakalayabilecek denetimler (axe:<kural>, klavye:tuzak|ulasilamayan|odak, akis, form, altyazi, hareket, yz:alt|link|button|label|heading|color) ve bulgunun öğesinde geçmesi gereken iz. Denetimi boş olan hata motorun kapsamı dışında.",
+  "eslesme": {
+    "1": {
+      "denetim": [
+        "axe:image-alt"
+      ],
+      "iz": "vitrin-gorsel"
+    },
+    "2": {
+      "denetim": [
+        "axe:color-contrast"
+      ],
+      "iz": "duyuru-notu"
+    },
+    "3": {
+      "denetim": [
+        "hareket"
+      ],
+      "iz": null
+    },
+    "4": {
+      "denetim": [
+        "yz:alt"
+      ],
+      "iz": "kart-gorsel-1"
+    },
+    "5": {
+      "denetim": [],
+      "iz": null
+    },
+    "6": {
+      "denetim": [
+        "axe:html-has-lang"
+      ],
+      "iz": null
+    },
+    "7": {
+      "denetim": [
+        "klavye:odak"
+      ],
+      "iz": "kayit-"
+    },
+    "8": {
+      "denetim": [
+        "altyazi"
+      ],
+      "iz": "soylesi-video"
+    },
+    "9": {
+      "denetim": [
+        "yz:color"
+      ],
+      "iz": null
+    },
+    "10": {
+      "denetim": [
+        "yz:link"
+      ],
+      "iz": "devam-"
+    },
+    "11": {
+      "denetim": [
+        "axe:label",
+        "yz:label"
+      ],
+      "iz": "katalog-ara"
+    },
+    "12": {
+      "denetim": [
+        "klavye:ulasilamayan"
+      ],
+      "iz": "filtre-ac"
+    },
+    "13": {
+      "denetim": [
+        "axe:button-name"
+      ],
+      "iz": "ekle-dugme"
+    },
+    "14": {
+      "denetim": [
+        "akis"
+      ],
+      "iz": "kitap-tablosu"
+    },
+    "15": {
+      "denetim": [
+        "yz:heading"
+      ],
+      "iz": "sonuc-basligi"
+    },
+    "16": {
+      "denetim": [],
+      "iz": null
+    },
+    "17": {
+      "denetim": [
+        "klavye:tuzak"
+      ],
+      "iz": "okul-no"
+    },
+    "18": {
+      "denetim": [
+        "form"
+      ],
+      "iz": null
+    },
+    "19": {
+      "denetim": [
+        "yz:label"
+      ],
+      "iz": "telefon"
+    },
+    "20": {
+      "denetim": [],
+      "iz": null
+    }
+  }
+}

@@ -1,0 +1,131 @@
+{
+  "proje": "cinaralti-kutuphane",
+  "tur": "erisilebilirlik",
+  "not": "Erişilebilirlik değerlendirme sitesi (başarım raporu bölüm 5). Erişilebilirlik motoru main 7a0688c'de donduruldu, site sonra hazırlandı. hakkimizda.html ve iletisim.html hatasız (yanlış alarm denetimi).",
+  "hatasiz_sayfalar": [
+    "hakkimizda.html",
+    "iletisim.html"
+  ],
+  "hatalar": [
+    {
+      "no": 1,
+      "sayfa": "index.html",
+      "wcag": "1.1.1",
+      "aciklama": "Vitrin görselinde alt metin yok"
+    },
+    {
+      "no": 2,
+      "sayfa": "index.html",
+      "wcag": "1.4.3",
+      "aciklama": "Duyuru notu düşük kontrastlı (yaklaşık 2,8:1)"
+    },
+    {
+      "no": 3,
+      "sayfa": "index.html",
+      "wcag": "2.2.2",
+      "aciklama": "Kayan duyuru bandı durdurulamıyor, hareketi azalt ayarına uymuyor"
+    },
+    {
+      "no": 4,
+      "sayfa": "index.html",
+      "wcag": "1.1.1",
+      "aciklama": "Kart görselinin alt metni dosya adı, görseli anlatmıyor"
+    },
+    {
+      "no": 5,
+      "sayfa": "index.html",
+      "wcag": "3.1.2",
+      "aciklama": "İngilizce paragraf lang ile işaretlenmemiş"
+    },
+    {
+      "no": 6,
+      "sayfa": "etkinlikler.html",
+      "wcag": "3.1.1",
+      "aciklama": "Sayfanın dili (html lang) belirtilmemiş"
+    },
+    {
+      "no": 7,
+      "sayfa": "etkinlikler.html",
+      "wcag": "2.4.7",
+      "aciklama": "Kayıt bağlantılarında klavye odağı görünmüyor"
+    },
+    {
+      "no": 8,
+      "sayfa": "etkinlikler.html",
+      "wcag": "1.2.2",
+      "aciklama": "Videoda altyazı yok"
+    },
+    {
+      "no": 9,
+      "sayfa": "etkinlikler.html",
+      "wcag": "1.4.1",
+      "aciklama": "Etkinlik türü yalnızca renkle anlatılıyor"
+    },
+    {
+      "no": 10,
+      "sayfa": "etkinlikler.html",
+      "wcag": "2.4.4",
+      "aciklama": "\"Devamı\" bağlantıları amacını söylemiyor"
+    },
+    {
+      "no": 11,
+      "sayfa": "katalog.html",
+      "wcag": "3.3.2",
+      "aciklama": "Arama kutusunun etiketi yok, yalnızca yer tutucu metin var"
+    },
+    {
+      "no": 12,
+      "sayfa": "katalog.html",
+      "wcag": "2.1.1",
+      "aciklama": "\"Filtreleri göster\" klavyeyle kullanılamıyor"
+    },
+    {
+      "no": 13,
+      "sayfa": "katalog.html",
+      "wcag": "4.1.2",
+      "aciklama": "Yalnızca simgeli \"listeye ekle\" düğmelerinin adı yok"
+    },
+    {
+      "no": 14,
+      "sayfa": "katalog.html",
+      "wcag": "1.4.10",
+      "aciklama": "Kitap tablosu 320 px genişlikte yatay kaydırma istiyor"
+    },
+    {
+      "no": 15,
+      "sayfa": "katalog.html",
+      "wcag": "2.4.6",
+      "aciklama": "Sonuç başlığı konuyu anlatmıyor"
+    },
+    {
+      "no": 16,
+      "sayfa": "katalog.html",
+      "wcag": "1.3.2",
+      "aciklama": "Salon kuralları görsel olarak ters sırada, okuma sırası farklı"
+    },
+    {
+      "no": 17,
+      "sayfa": "uyelik.html",
+      "wcag": "2.1.2",
+      "aciklama": "Öğrenci numarası alanı Tab'ı engelliyor (klavye tuzağı)"
+    },
+    {
+      "no": 18,
+      "sayfa": "uyelik.html",
+      "wcag": "4.1.3",
+      "aciklama": "Form hatası ekran okuyucuya duyurulmuyor"
+    },
+    {
+      "no": 19,
+      "sayfa": "uyelik.html",
+      "wcag": "3.3.2",
+      "aciklama": "Telefon alanının etiketi ne girileceğini söylemiyor"
+    },
+    {
+      "no": 20,
+      "sayfa": "uyelik.html",
+      "wcag": "2.2.1",
+      "aciklama": "Form uyarı vermeden ve süre uzatma imkânı olmadan sıfırlanıyor"
+    }
+  ]
+}

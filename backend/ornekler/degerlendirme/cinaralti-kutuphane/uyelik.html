@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Üyelik · Çınaraltı Halk Kütüphanesi</title>
+  <link rel="stylesheet" href="stil.css">
+</head>
+<body>
+  <a class="atla" href="#icerik">İçeriğe geç</a>
+  <header>
+    <p class="logo">Çınaraltı Halk Kütüphanesi</p>
+    <nav aria-label="Ana menü">
+      <ul>
+        <li><a href="index.html">Ana sayfa</a></li>
+        <li><a href="etkinlikler.html">Etkinlikler</a></li>
+        <li><a href="katalog.html">Katalog</a></li>
+        <li><a href="uyelik.html" aria-current="page">Üyelik</a></li>
+        <li><a href="hakkimizda.html">Hakkımızda</a></li>
+        <li><a href="iletisim.html">İletişim</a></li>
+      </ul>
+    </nav>
+  </header>
+  <main id="icerik">
+    <h1>Üyelik başvurusu</h1>
+    <p>Başvurunuzu doldurun, kartınızı ilk ziyaretinizde danışmadan alın. Yıldızlı alanlar zorunludur.</p>
+    <form id="uyelik-formu" novalidate>
+      <label for="ad">Ad soyad *</label>
+      <input id="ad" name="ad" autocomplete="name">
+      <label for="eposta">E-posta *</label>
+      <input id="eposta" name="eposta" type="email" autocomplete="email">
+      <label for="telefon">Metin</label>
+      <input id="telefon" name="telefon" type="tel" autocomplete="tel">
+      <label for="okul-no">Öğrenci numarası (öğrenciyseniz)</label>
+      <input id="okul-no" name="okul-no" inputmode="numeric">
+      <label for="sube">Şube</label>
+      <select id="sube" name="sube"><option>Merkez</option><option>Çarşı</option><option>Sahil</option></select>
+      <p id="form-hatasi" class="uyari"></p>
+      <button type="submit">Başvur</button>
+    </form>
+    <p id="sure-notu">Güvenliğiniz için bu sayfa bir süre işlem yapılmazsa yenilenir.</p>
+  </main>
+  <script>
+    document.getElementById('okul-no').addEventListener('keydown', (e) => {
+      if (e.key === 'Tab' && !/^\d{9}$/.test(e.target.value)) e.preventDefault();
+    });
+    document.getElementById('uyelik-formu').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const eksik = ['ad', 'eposta'].filter((id) => !document.getElementById(id).value.trim());
+      document.getElementById('form-hatasi').textContent = eksik.length ? 'Lütfen zorunlu alanları doldurun.' : 'Başvurunuz alındı.';
+    });
+    setTimeout(() => document.getElementById('uyelik-formu').reset(), 60000);
+  </script>
+  <footer>© 2026 Çınaraltı Halk Kütüphanesi · <a href="iletisim.html">İletişim</a></footer>
+</body>
+</html>

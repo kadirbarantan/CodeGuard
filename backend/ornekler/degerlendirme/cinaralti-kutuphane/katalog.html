@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Katalog · Çınaraltı Halk Kütüphanesi</title>
+  <link rel="stylesheet" href="stil.css">
+</head>
+<body>
+  <a class="atla" href="#icerik">İçeriğe geç</a>
+  <header>
+    <p class="logo">Çınaraltı Halk Kütüphanesi</p>
+    <nav aria-label="Ana menü">
+      <ul>
+        <li><a href="index.html">Ana sayfa</a></li>
+        <li><a href="etkinlikler.html">Etkinlikler</a></li>
+        <li><a href="katalog.html" aria-current="page">Katalog</a></li>
+        <li><a href="uyelik.html">Üyelik</a></li>
+        <li><a href="hakkimizda.html">Hakkımızda</a></li>
+        <li><a href="iletisim.html">İletişim</a></li>
+      </ul>
+    </nav>
+  </header>
+  <main id="icerik">
+    <h1>Katalog</h1>
+    <form role="search" action="katalog.html">
+      <input id="katalog-ara" type="search" name="q" placeholder="Kitap, yazar ya da konu ara">
+      <button type="submit">Ara</button>
+    </form>
+    <p><span class="filtre-ac" id="filtre-ac" onclick="document.getElementById('filtreler').hidden = !document.getElementById('filtreler').hidden">Filtreleri göster</span></p>
+    <fieldset id="filtreler" hidden>
+      <legend>Filtreler</legend>
+      <label for="f-tur">Tür</label>
+      <select id="f-tur"><option>Hepsi</option><option>Roman</option><option>Deneme</option><option>Çocuk</option></select>
+    </fieldset>
+    <h2 id="sonuc-basligi">Başlık</h2>
+    <table class="genis" id="kitap-tablosu">
+      <thead><tr><th>Kitap</th><th>Yazar</th><th>Raf</th><th>Durum</th><th>Listeme ekle</th></tr></thead>
+      <tbody>
+        <tr><td>Sessiz Ev</td><td>Orhan Pamuk</td><td>R-PAM-3</td><td>Rafta</td><td><button class="ekle-dugme" type="button"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11 5h2v14h-2zM5 11h14v2H5z" fill="currentColor"/></svg></button></td></tr>
+        <tr><td>Kürk Mantolu Madonna</td><td>Sabahattin Ali</td><td>R-ALI-1</td><td>Ödünçte (20 Aralık)</td><td><button class="ekle-dugme" type="button"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11 5h2v14h-2zM5 11h14v2H5z" fill="currentColor"/></svg></button></td></tr>
+        <tr><td>Saatleri Ayarlama Enstitüsü</td><td>Ahmet Hamdi Tanpınar</td><td>R-TAN-2</td><td>Rafta</td><td><button class="ekle-dugme" type="button"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11 5h2v14h-2zM5 11h14v2H5z" fill="currentColor"/></svg></button></td></tr>
+      </tbody>
+    </table>
+    <h2>Okuma salonu kuralları</h2>
+    <div class="ters">
+      <p>3. Salondan çıkarken masanızı boşaltın.</p>
+      <p>2. Telefonlarınızı sessize alın.</p>
+      <p>1. Salona yiyecek getirmeyin.</p>
+    </div>
+  </main>
+  <footer>© 2026 Çınaraltı Halk Kütüphanesi · <a href="iletisim.html">İletişim</a></footer>
+</body>
+</html>
