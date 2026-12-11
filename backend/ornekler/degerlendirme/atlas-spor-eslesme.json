@@ -1,0 +1,10 @@
+{
+  "not": "Hümeyra'nın cevap anahtarındaki sorun numarası → UX denetimleri (app/motor/ux/olcum.py). Kadir (Claude sohbeti), 11.12.2026; ölçüm sonuçları görülmeden yazıldı. Boş liste: kural kapsamı dışı.",
+  "eslesme": {
+    "1": ["cta_ilk_ekran", "cta_mobil"],
+    "2": ["logo_konum"],
+    "3": ["uzun_paragraf", "ara_baslik"],
+    "4": ["renk_anlam", "cta_renk_tutarliligi"],
+    "5": []
+  }
+}

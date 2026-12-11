@@ -1,0 +1,33 @@
+{
+  "site": "atlas-spor",
+  "tur": "kullanilabilirlik",
+  "hazirlayan": "Hümeyra (Claude sohbeti), 09.12.2026",
+  "not": "Değerlendirme sitesi; UX kurallarına bakılmadan hazırlandı. 5. sorun denetlenen kural türlerinin dışında.",
+  "sorunlar": [
+    {
+      "no": 1,
+      "sayfa": "index.html",
+      "ozet": "Ana eylem düğmesi (\"Ücretsiz deneme dersi al\") sayfanın en altında; masaüstünde de mobilde de ilk ekranda görünmüyor."
+    },
+    {
+      "no": 2,
+      "sayfa": "tüm sayfalar",
+      "ozet": "Logo sol üstte değil, üst çubuğun sağında; menü solda."
+    },
+    {
+      "no": 3,
+      "sayfa": "programlar.html",
+      "ozet": "İlk paragraf çok uzun (masaüstünde ~13, mobilde ~33 satır) ve ara başlık yok; programlar tek blok metinde anlatılıyor."
+    },
+    {
+      "no": 4,
+      "sayfa": "uyelik.html",
+      "ozet": "Kırmızı aynı anda ana eylem düğmesi (\"Üye ol\"), uyarı kutusu ve rozetlerde (indirim, tükenmek üzere) kullanılıyor; ana düğme diğer sayfalarda yeşilken burada kırmızı."
+    },
+    {
+      "no": 5,
+      "sayfa": "iletisim.html",
+      "ozet": "Form düğmeleri belirsiz: \"Tamam\" formu temizliyor (reset), \"İleri\" gönderiyor; ikisi aynı görünümde yan yana, kullanıcı formu yanlışlıkla silebilir."
+    }
+  ]
+}

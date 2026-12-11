@@ -1,7 +1,7 @@
 # CodeGuard — Başarım Raporu
 
-> Sürüm: 10.12.2026 (taslak). Birim ve Arayüz ölçümleri tamam; Erişilebilirlik ve Kullanılabilirlik ölçümleri
-> bekleniyor (bölüm 5, 6). Ölçülen ajan sürümleri: birim `birim-donduruldu` (`e518b2b`), Arayüz `6361833`.
+> Sürüm: 11.12.2026 (taslak). Birim, Arayüz ve Kullanılabilirlik ölçümleri tamam; Erişilebilirlik ölçümü
+> bekleniyor (bölüm 5). Ölçülen ajan sürümleri: birim `birim-donduruldu` (`e518b2b`), Arayüz `6361833`.
 > Ayrıntılı kayıtlar: proje belgeleri 41 (Arayüz), 51 ve 55 (birim).
 
 ## 1. Amaç ve sorular
@@ -127,7 +127,39 @@ Kurala dayalı tarama (axe-core, WCAG 2.2 AA; klavye, odak tuzağı, 320 px, for
 Kurala dayalı ölçüm (okuma deseni Z / F, renk uyumu; UX skoru = desen × 0,6 + renk × 0,4) ve bulguların metnini
 yazan UX Yorumcu (Gemini, görsel girdi; puan değiştiremez, ölçümsüz bulgu atılır). Geliştirme sitesi
 `ux-gelistirme`: 5/5 bilinen sorun, yanlış alarm 0, skor 51; sorunları düzeltilmiş kopyada skor 100 (belge 58).
-**Değerlendirme sitesi (`atlas-spor`, 5 bilinen sorun, biri kuralların kapsamı dışında) ile 3 çalıştırma: bekleniyor.**
+
+**Değerlendirme sitesi:** `atlas-spor` (4 sayfa; Hümeyra hazırladı, UX kurallarına bakılmadan). 5 bilinen sorun;
+5. sorun (iletişim formunda "Tamam" düğmesinin formu silmesi) denetlenen kural türlerinin dışında. Bilinen sorun →
+denetim eşlemesi ölçümden önce yazıldı (`atlas-spor-eslesme.json`). 3 çalıştırma, `gemini-3.5-flash-lite`,
+11.12.2026; ajan sürümü main `59f902a` (değerlendirme sitesine bakılarak hiçbir değişiklik yapılmadı).
+
+| Ölçüt | Sonuç (3 tekrarda aynı) |
+|---|---|
+| UX skoru | 60 (okuma deseni 74, renk uyumu 38) |
+| Raporda görünen bulgu | 4; hepsi bilinen bir soruna denk (yanlış alarm 0) |
+| Yakalanan bilinen sorun (raporda) | 3 / 5 (kural kapsamındaki 4 sorunun 3'ü) |
+| Yakalanan bilinen sorun (ölçüm adaylarında) | 4 / 5 |
+| Süre | ~16 sn (ölçüm + Yorumcu), ~6 800 token |
+
+| No | Sorun | Sonuç |
+|---|---|---|
+| 1 | Ana eylem düğmesi ilk ekranda değil | **Kaçtı** (aşağıda) |
+| 2 | Logo sağ üstte | 3/3 |
+| 3 | `programlar.html`'de 13 satırlık paragraf, ara başlık yok | 3/3 |
+| 4 | Kırmızı hem ana düğme, hem uyarı, hem rozet; ana düğme rengi sayfadan sayfaya değişiyor | 3/3 |
+| 5 | Belirsiz form düğmeleri | Kapsam dışı (beklendiği gibi bulunmadı) |
+
+**1. sorun neden kaçtı (iki neden):**
+- *Kural:* masaüstünde "ana düğme ilk ekranda" denetimi yalnızca Z desenli sayfalarda yapılır. Ana sayfa metin
+  ağırlıklı olduğu için F sayıldı; düğme ilk ekranın 97 px altındaydı ama denetlenmedi.
+- *Hata:* mobil ölçüm sorunu yakaladı (düğme 3 sayfada mobil ilk ekranın altında, bu yüzden "Genel" aday). UX
+  Yorumcu'ya mobil ekran görüntüsü yalnızca sayfaya bağlı adaylarda gönderiliyor (`yorumcu.py`, `_gorseller`);
+  "Genel" adayda gönderilmedi. Yorumcu yalnızca masaüstü görüntülerini görünce doğru bulguyu her tekrarda
+  "ölçüm geçersiz" diye eledi. Karar (Kadir, 11.12): ölçüm sonucu olduğu gibi raporlanır, düzeltme yapılmadı.
+
+**Bulgular:** Kurala dayalı ölçüm belirlenimci (3 tekrar birebir aynı); dil modelinin değiştirebildiği tek şey
+bulguların metni ve elenmesi. Yanlış alarm çıkmaması kanıt zorunluluğundan (ölçümsüz bulgu atılır). Buna karşılık
+eleme yetkisi, model eksik bağlamla çalıştığında doğru bir bulguyu da düşürebiliyor: ölçüm 4 bilinen sorunu yakaladı, rapora 3'ü girdi.
 
 ## 7. Sınırlılıklar
 - **Az sayıda proje ve tekrar:** birimde dil başına 1–2 proje, proje × kip başına 3 çalıştırma; Arayüz'de tek site.
@@ -138,6 +170,8 @@ yazan UX Yorumcu (Gemini, görsel girdi; puan değiştiremez, ölçümsüz bulgu
   (maas-bordro %69,6: `netMaas`'ın bütün testleri hata yüzünden Olası Hata).
 - **Model:** ücretsiz / ucuz model (`flash-lite`) kullanıldı; daha güçlü bir modelle sonuçlar değişebilir.
   Model çıktısı belirlenimci değil.
+- **Kullanılabilirlik:** tek değerlendirme sitesi; yalnızca ölçülebilir düzen ve renk kuralları (okuma deseni,
+  ana düğme, paragraf, renk), etkileşim ve içerik anlaşılırlığı (ör. belirsiz düğme adları) denetlenmez.
 - **Kapsam dışı:** başlatma komutu ya da derleme isteyen web uygulamalarında Arayüz / site denetimleri; Oyun, Mobil
   alanları; mutasyon puanı.
 
@@ -147,5 +181,6 @@ yazan UX Yorumcu (Gemini, görsel girdi; puan değiştiremez, ölçümsüz bulgu
 python araclar/olcum.py --tekrar 3                       # birim: 5 proje × döngü / tek atış × 3
 python araclar/arayuz_ajan_dene.py --kod ornekler/degerlendirme/kose-kafe \
        --karsilastir ornekler/degerlendirme/kose-kafe-bilinen-hatalar.json   # Arayüz (3 kez)
+python araclar/ux_olcum.py                               # Kullanılabilirlik: atlas-spor × 3
 ```
-Çıktılar `olcum-sonuclari/k7/` (`ozet.md`, `olcum.csv`, `elle-inceleme.md`) ve `ajan-ciktilari/` altında.
+Çıktılar `olcum-sonuclari/k7/`, `olcum-sonuclari/ux/` (`ozet.md`, `olcum.csv`, `elle-inceleme.md`) ve `ajan-ciktilari/` altında.
